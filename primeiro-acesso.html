@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Primeiro acesso · Gestão de Ausências · Manserv</title>
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-pagina="primeiro">
+<main class="auth">
+  <section class="auth-capa" aria-hidden="true">
+    <img class="logo" src="assets/img/manserv-branco.svg" alt="">
+    <div>
+      <div class="barra"></div>
+      <div class="segmento">Facilities · Gestão de Pessoas</div>
+      <h1 style="margin-top:28px">Gestão de<br>Ausências</h1>
+      <p>Acompanhamento de faltas, atestados, atrasos e saídas por Unidade de Trabalho, com sugestões de ação baseadas na legislação trabalhista.</p>
+    </div>
+    <div style="font-size:11px;color:#bdbdbd">Circulação exclusivamente interna.</div>
+    <svg class="linha-marca" viewBox="0 0 420 520"><path d="M30 520 L250 60 Q270 20 300 40 L300 520" fill="none" stroke="#ff460a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </section>
+  <section class="auth-form">
+    <div class="cartao-auth">
+      <img class="logo" src="assets/img/manserv-escuro.svg" alt="Manserv">
+      <div id="selo-demo" class="selo-demo hidden">MODO DEMONSTRAÇÃO</div>
+      <h2>Primeiro acesso</h2>
+      <p class="sub">Cadastre sua senha. O acesso é liberado somente para os e-mails autorizados pela administração.</p>
+      <div id="msg" class="hidden" role="alert"></div>
+      <form id="form" novalidate>
+        <div class="campo"><label for="email">E-mail corporativo</label><input id="email" type="email" autocomplete="username" placeholder="nome.sobrenome@manserv.com.br" required></div>
+        <div class="campo"><label for="senha">Crie uma senha</label><input id="senha" type="password" autocomplete="new-password" required><span class="dica">Mínimo de 8 caracteres, com letras e números.</span></div>
+        <div class="campo"><label for="senha2">Confirme a senha</label><input id="senha2" type="password" autocomplete="new-password" required></div>
+        <button class="btn btn-primario btn-bloco" type="submit">Cadastrar senha</button>
+      </form>
+      <div class="links-auth"><a href="index.html">Voltar para o login</a><a href="esqueci-senha.html">Esqueci a senha</a></div>
+      <div class="rodape-auth">Apenas circulação interna · Manserv</div>
+    </div>
+  </section>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/vendor/supabase.js"></script>
+<script src="assets/js/seed.js"></script>
+<script src="assets/js/util.js"></script>
+<script src="assets/js/db.js"></script>
+<script src="assets/js/auth.js"></script>
+</body>
+</html>
