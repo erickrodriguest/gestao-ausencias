@@ -1,5 +1,8 @@
 # Gestão de Ausências · Manserv
 
+> 🆕 **Atualização 2 (filtro por carteira + Plano de Ação):** se o site já está publicado, siga o guia **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)**.
+> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também o arquivo `supabase/03_plano_acao.sql` depois do `02_seed.sql`.
+
 ## Guia de instalação passo a passo (para quem nunca fez isso)
 
 Este guia mostra **cada clique** para colocar o sistema no ar. Você **não precisa saber programar**.
@@ -203,41 +206,67 @@ Confira item por item:
 3. Espere a lista de arquivos carregar (podem ser uns 50 arquivos).
 4. Desça a página e clique no botão verde **Commit changes**.
 
-### 5.4 Conferir a pasta escondida `.github`
-A pasta `.github` é **essencial**: ela contém o "robô" que publica o site. Às vezes ela não é enviada no arrastar.
+### 5.4 Conferir se os arquivos ficaram no lugar certo
+Esta conferência é a causa nº 1 de o site não funcionar na Parte 6.
 
-1. Na página do repositório, veja se aparece uma pasta chamada **`.github`** na lista.
-2. **Se aparecer:** clique nela → `workflows` → deve haver o arquivo `pages.yml`. Tudo certo, pule para a Parte 6.
-3. **Se NÃO aparecer**, crie-a manualmente:
-   1. Clique em **Add file** → **Create new file**.
-   2. No campo do nome, digite exatamente: `.github/workflows/pages.yml`
-      *(ao digitar cada `/`, o GitHub cria a pasta automaticamente)*
-   3. Na área de texto grande, cole o conteúdo do **Anexo A** (no fim deste guia).
-   4. Clique em **Commit changes…** e depois em **Commit changes** de novo.
+Na página principal do repositório (clique no nome **gestao-ausencias** no topo para voltar a ela), a lista deve começar **direto** com estes itens:
 
-> ✅ **Como saber que deu certo:** na página principal do repositório aparecem `.github`, `assets`, `supabase`, `index.html`, `app.html` e os demais arquivos, **todos no primeiro nível**, sem uma pasta `gestao-ausencias` envolvendo tudo.
+```
+📁 assets
+📁 supabase
+📄 404.html
+📄 README.md
+📄 app.html
+📄 esqueci-senha.html
+📄 index.html
+📄 primeiro-acesso.html
+📄 redefinir-senha.html
+```
+
+- ✅ **Se a lista é parecida com essa:** tudo certo, siga para a Parte 6.
+- ❌ **Se aparece só uma pasta chamada `gestao-ausencias`** (e os arquivos estão dentro dela): o envio foi feito com a pasta em vez do conteúdo. A forma mais fácil de corrigir é **apagar o repositório e criar de novo**:
+  1. **Settings** → role até o fim da página → **Delete this repository** → siga as confirmações.
+  2. Refaça as Partes 5.2 e 5.3. Na 5.3, **entre** na pasta `gestao-ausencias` do Windows antes de apertar Ctrl + A.
 
 ---
 
 ## PARTE 6 · Ligar a publicação do site (5 min)
 
-1. No repositório, clique na aba **Settings** (⚙️, no topo).
-2. No menu da esquerda, em **Code and automation**, clique em **Pages**.
-3. Em **Build and deployment** → **Source**, escolha **GitHub Actions**.
-   *Se o GitHub sugerir modelos de workflow, **ignore**: o nosso já está pronto na pasta `.github`.*
-4. Clique na aba **Actions** (no topo do repositório).
-   - Deve aparecer **"Publicar no GitHub Pages"** em andamento (bolinha amarela).
-   - Se não aparecer nada, clique em **Publicar no GitHub Pages** no menu da esquerda → **Run workflow** → **Run workflow**.
-5. Aguarde de 1 a 3 minutos até aparecer um **✓ verde**.
-6. Volte em **Settings → Pages**. No topo aparece **"Your site is live at …"** com o endereço do site, por exemplo:
+1. No repositório, clique na aba **Settings** (⚙️, no topo, à direita de "Insights").
+   *Se não vir "Settings", clique nos três pontinhos **…** do menu de abas e escolha Settings.*
+2. No menu da **esquerda**, procure o grupo **Code, planning, and automation** e clique em **Pages**.
+   > 💡 **Atalho (se não encontrar no menu):** digite direto na barra de endereços do navegador, trocando `SEU-USUARIO` pelo seu nome de usuário do GitHub:
+   > ```
+   > https://github.com/SEU-USUARIO/gestao-ausencias/settings/pages
+   > ```
+   > ⚠️ Confira se você está nas configurações **do repositório**, e não nas da sua **conta**. O endereço precisa ter `/gestao-ausencias/settings`. Se aparecer só `github.com/settings/...`, você abriu as configurações da conta (pela foto do perfil). Volte ao repositório e use a aba **Settings** dele.
+3. Na seção **Build and deployment**, em **Source**, deixe selecionado **Deploy from a branch**.
+4. Logo abaixo, em **Branch**, há dois botões:
+   - no primeiro (que mostra **None**), escolha **main**;
+   - no segundo, deixe **/ (root)**.
+5. Clique em **Save**.
+6. Aguarde de **2 a 5 minutos** e **recarregue a página** (tecla **F5**).
+7. No topo da página **Pages** vai aparecer uma faixa com **"Your site is live at"** e o endereço do site, por exemplo:
    ```
    https://seu-usuario.github.io/gestao-ausencias/
    ```
-7. **Copie esse endereço**: você vai usá-lo na Parte 7.
+   *Se a faixa ainda não apareceu, espere mais 2 minutos e aperte F5 de novo.*
+8. Clique em **Visit site** (ou abra o endereço). **Copie esse endereço**: você vai usá-lo na Parte 7.
 
 > ✅ **Como saber que deu certo:** ao abrir o endereço, aparece a tela de login com o logo da Manserv.
-> ⚠️ Se aparecer a etiqueta **"MODO DEMONSTRAÇÃO"** no login, o `config.js` não foi preenchido corretamente. Volte à Parte 4 (ou corrija direto no GitHub, como explicado no fim do guia).
+> ⚠️ Se aparecer a etiqueta **"MODO DEMONSTRAÇÃO"** no login, o `config.js` não foi preenchido corretamente. Corrija direto no GitHub, como explicado em **"Como editar um arquivo depois"** no fim do guia.
 > ❌ Se a etiqueta **não** aparece mas o login dá erro de conexão, confira se o endereço e a chave foram colados sem espaços.
+
+#### Travou na Parte 6? Veja o que aparece na sua tela
+
+| O que você vê | O que fazer |
+|---------------|-------------|
+| Em **Pages** aparece *"Upgrade or make this repository public to enable Pages"* | O repositório está **privado** numa conta gratuita. Vá em **Settings → General**, role até o fim (**Danger Zone**) → **Change repository visibility** → **Make public**. Depois volte à Parte 6. |
+| No botão **Branch** não existe a opção **main** (só **None**) | Os arquivos não foram enviados. Refaça a Parte 5.3. |
+| Em **Source** está **GitHub Actions** | Troque para **Deploy from a branch** e siga o passo 4. |
+| Na aba **Actions** aparece um **X vermelho** em "Publicar no GitHub Pages" | É de um arquivo da versão anterior deste guia e pode ser ignorado. Se quiser removê-lo: abra a pasta `.github` → `workflows` → `pages.yml` → clique nos **…** (canto direito) → **Delete file** → **Commit changes**. |
+| O endereço abre a página **"404 – There isn't a GitHub Pages site here"** | Espere 5 minutos e recarregue. Se continuar, confira a Parte 5.4 (os arquivos precisam estar no primeiro nível). |
+| A aba **Settings** não aparece de jeito nenhum | Você não é o dono do repositório. Entre com a conta que o criou. |
 
 ---
 
@@ -320,7 +349,7 @@ Use isto para corrigir o `config.js` ou mudar a meta de absenteísmo, sem precis
 3. Clique no ícone de **lápis ✏️** ("Edit this file"), no canto direito acima do texto.
 4. Faça a alteração, seguindo as mesmas regras da Parte 4.5.
 5. Clique em **Commit changes…** → **Commit changes**.
-6. Aguarde de 1 a 3 minutos (o ✓ verde na aba **Actions**) e recarregue o site com **Ctrl + F5**.
+6. Aguarde de 2 a 5 minutos e recarregue o site com **Ctrl + F5**.
 
 ---
 
@@ -333,54 +362,12 @@ Use isto para corrigir o `config.js` ou mudar a meta de absenteísmo, sem precis
 | O e-mail de confirmação não chega | Olhe o **spam**. Se várias pessoas se cadastraram ao mesmo tempo, o servidor de testes do Supabase pode ter atingido o limite: espere 1 hora ou configure o SMTP (Parte 7.1). |
 | O link do e-mail abre uma página de erro ou "localhost" | A Parte 7 não foi feita, ou o endereço foi colado sem a `/` no final. |
 | "E-mail ou senha inválidos" logo após o cadastro | Falta clicar no link de confirmação do e-mail. |
-| O site mostra "404" no GitHub | Os arquivos ficaram dentro de uma pasta `gestao-ausencias` no GitHub. Reenvie apenas o **conteúdo** da pasta (Parte 5.3). |
-| A aba **Actions** está vazia | A pasta `.github` não foi enviada. Faça a Parte 5.4. |
-| Alterei um arquivo e o site não mudou | Espere o ✓ verde em **Actions** e recarregue com **Ctrl + F5**. |
+| O site mostra "404" no GitHub | Os arquivos ficaram dentro de uma pasta `gestao-ausencias` no GitHub. Veja a Parte 5.4. |
+| Não consigo ligar o Pages | Veja a tabela **"Travou na Parte 6?"**, logo após a Parte 6. |
+| Alterei um arquivo e o site não mudou | Espere de 2 a 5 minutos e recarregue com **Ctrl + F5**. |
 | Erro em vermelho no SQL Editor | Rode o `01_schema.sql` de novo (copiando o arquivo inteiro) e depois o `02_seed.sql`. Repetir não causa problema. |
 
 ---
-
-## Anexo A · Conteúdo do arquivo `.github/workflows/pages.yml`
-
-Use somente se precisar criar o arquivo manualmente (Parte 5.4). Copie tudo o que está no quadro:
-
-```yaml
-name: Publicar no GitHub Pages
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Preparar arquivos do site
-        run: |
-          mkdir -p _site
-          cp -r index.html primeiro-acesso.html esqueci-senha.html redefinir-senha.html app.html 404.html assets _site/
-          touch _site/.nojekyll
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
-      - id: deployment
-        uses: actions/deploy-pages@v4
-```
 
 ---
 ---
@@ -405,10 +392,12 @@ jobs:
 | 8 | Sugestões e dúvidas | Regras com a base legal citada e um chat de dúvidas. |
 | 9 | Nunca excluir | Reimportar atualiza o registro e guarda a versão anterior. A exclusão é bloqueada no banco. |
 | 10 | Só administradores alteram | Regras de escrita exigem o perfil de administrador. |
-| 11 | GitHub | Publicação automática pelo GitHub Pages. |
+| 11 | GitHub | Publicação pelo GitHub Pages (Deploy from a branch). |
 | 12 | Admin com acesso geral | Sim. |
 | 13 | Guia de estilos | Cores, fontes e componentes do guia Manserv. |
 | 14 | Planilha "Excel 2" | As horas trabalhadas servem de base para o índice de absenteísmo. |
+| A2.1 | Filtro por usuário (carteira) | Filtro "Carteira (usuário)" visível só para administradores, Célio e Tarso. Mostra as UTs de cada coordenador. |
+| A2.2 | Plano de Ação | Aba nova: Célio e Tarso criam planos com urgência e prazo por atividade; os coordenadores acompanham e atualizam; aviso por e-mail. |
 
 ## Regras de cálculo
 - **Competência:** do dia 16 ao dia 15. Ex.: 16/11 a 15/12/2026 = 12/2026.
@@ -446,8 +435,9 @@ assets/js/*.js               Funcionamento do sistema
 assets/css/style.css         Visual (Guia de Estilos Manserv)
 supabase/01_schema.sql       Estrutura do banco e regras de segurança
 supabase/02_seed.sql         Usuários autorizados e UTs
+supabase/03_plano_acao.sql   Atualização 2: carteiras e Plano de Ação
+supabase/functions/notificar E-mails automáticos do Plano de Ação (opcional)
 supabase/functions/assistente  Assistente com IA (opcional)
-.github/workflows/pages.yml  Robô de publicação do site
 ```
 
 ## Modo demonstração (teste local)

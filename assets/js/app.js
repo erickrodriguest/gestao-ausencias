@@ -4,15 +4,20 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const App = {
-    perfil: null, oc: [], hb: [], uts: [], utMap: {}, nomes: {},
-    f: { comp: '', ut: '', colab: '', cat: '' },
-    ehAdmin() { return this.perfil && this.perfil.perfil === 'admin'; }
+    perfil: null, oc: [], hb: [], uts: [], utMap: {}, nomes: {}, carteiras: [],
+    f: { cart: '', comp: '', ut: '', colab: '', cat: '' },
+    ehAdmin() { return this.perfil && this.perfil.perfil === 'admin'; },
+    // filtro por usuário (carteira): administradores, Célio e Tarso
+    podeCarteira() { return this.perfil && (this.perfil.perfil === 'admin' || this.perfil.acesso_geral); },
+    // quem cria planos de ação: Célio e Tarso
+    ehGestor() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.gestor_planos; }
   };
   window.App = App;
 
   const ROTAS = {
     dashboard: { titulo: 'Gestão de Ausências - Visão Geral', icone: 'dash', rotulo: 'Dashboard', filtros: true, render: () => Dashboard.render() },
     sugestoes: { titulo: 'Sugestões de Ação e Dúvidas', icone: 'sug', rotulo: 'Sugestões e dúvidas', filtros: true, render: () => Sugestoes.render() },
+    planos: { titulo: 'Plano de Ação', icone: 'plano', rotulo: 'Plano de Ação', render: () => Planos.render() },
     importar: { titulo: 'Importar Relatórios', icone: 'imp', rotulo: 'Importar relatórios', admin: true, render: () => Admin.importar() },
     acessos: { titulo: 'Usuários e Unidades de Trabalho', icone: 'usu', rotulo: 'Usuários e UTs', admin: true, render: () => Admin.acessos() },
     historico: { titulo: 'Histórico de Importações', icone: 'hist', rotulo: 'Histórico', admin: true, render: () => Admin.historico() },
@@ -20,7 +25,9 @@
   };
 
   App.carregarDados = async function () {
-    const [oc, hb, uts] = await Promise.all([DB.ocorrencias(), DB.horasMensal(), DB.uts()]);
+    const [oc, hb, uts, carteiras] = await Promise.all([DB.ocorrencias(), DB.horasMensal(), DB.uts(),
+      App.podeCarteira() ? DB.carteiras().catch((e) => { console.warn('Carteiras indisponíveis (rode o 03_plano_acao.sql).', e); return []; }) : Promise.resolve([])]);
+    App.carteiras = carteiras;
     App.uts = uts; App.utMap = {};
     for (const t of uts) App.utMap[t.id_folha] = t;
     App.nomes = {};
@@ -35,7 +42,20 @@
   App.nomeColab = (id) => App.nomes[id] || 'RE ' + id;
 
   // ------------------------------------------------------------ filtros
+  // Carteiras do filtro: usuários sem acesso geral (coordenadores)
+  App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.gestor_planos);
+  App.carteiraSel = () => App.f.cart ? App.carteiras.find((c) => c.email === App.f.cart) : null;
+  App.folhasCarteira = () => { const c = App.carteiraSel(); return c ? new Set(c.folhas.map(Number)) : null; };
+
   App.montarFiltros = function () {
+    const bloco = $('fCartBloco');
+    if (bloco) {
+      bloco.classList.toggle('hidden', !App.podeCarteira() || !App.listaCarteiras().length);
+      const el = $('fCart');
+      el.innerHTML = '<option value="">Todas as carteiras</option>' + App.listaCarteiras().map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)} (${c.folhas.length} UT${c.folhas.length === 1 ? '' : 's'})</option>`).join('');
+      el.value = App.listaCarteiras().some((c) => c.email === App.f.cart) ? App.f.cart : '';
+      App.f.cart = el.value;
+    }
     const comps = [...new Set([...App.oc.map((o) => o.competencia), ...App.hb.map((h) => h.competencia)])].sort().reverse();
     const sel = (el, opcoes, valor, todos) => {
       el.innerHTML = `<option value="">${todos}</option>` + opcoes.map(([v, t]) => `<option value="${U.esc(v)}">${U.esc(t)}</option>`).join('');
@@ -43,7 +63,8 @@
     };
     sel($('fComp'), comps.map((c) => [c, U.rotuloCompLongo(c)]), App.f.comp, 'Todas');
     App.f.comp = $('fComp').value;
-    const folhas = [...new Set([...App.oc.map((o) => o.id_folha), ...App.hb.map((h) => h.id_folha)])];
+    const fc = App.folhasCarteira();
+    const folhas = [...new Set([...App.oc.map((o) => o.id_folha), ...App.hb.map((h) => h.id_folha), ...(fc ? [...fc] : [])])].filter((f) => !fc || fc.has(Number(f)));
     sel($('fUT'), folhas.map((id) => [id, App.nomeUT(id)]).sort((a, b) => a[1].localeCompare(b[1])), App.f.ut, 'Todas as UTs');
     App.f.ut = $('fUT').value;
     App.montarColab();
@@ -51,7 +72,8 @@
     App.f.cat = $('fCat').value;
   };
   App.montarColab = function () {
-    const base = App.oc.filter((o) => !App.f.ut || String(o.id_folha) === String(App.f.ut));
+    const fc = App.folhasCarteira();
+    const base = App.oc.filter((o) => (!App.f.ut || String(o.id_folha) === String(App.f.ut)) && (!fc || fc.has(Number(o.id_folha))));
     const ids = [...new Set(base.map((o) => o.id_contratado))];
     const opts = ids.map((id) => [id, App.nomeColab(id) + ' · RE ' + id]).sort((a, b) => a[1].localeCompare(b[1]));
     const el = $('fColab');
@@ -62,12 +84,15 @@
 
   App.filtrado = function (ignorar = {}) {
     const f = App.f;
+    const fc = ignorar.cart ? null : (ignorar.folhas || App.folhasCarteira());
     const oc = App.oc.filter((o) =>
+      (!fc || fc.has(Number(o.id_folha))) &&
       (ignorar.comp || !f.comp || o.competencia === f.comp) &&
       (!f.ut || String(o.id_folha) === String(f.ut)) &&
       (!f.colab || String(o.id_contratado) === String(f.colab)) &&
       (!f.cat || o.categoria === f.cat));
     const hb = App.hb.filter((h) =>
+      (!fc || fc.has(Number(h.id_folha))) &&
       (ignorar.comp || !f.comp || h.competencia === f.comp) &&
       (!f.ut || String(h.id_folha) === String(f.ut)) &&
       (!f.colab || String(h.id_contratado) === String(f.colab)));
@@ -82,21 +107,22 @@
   };
 
   function ligarFiltros() {
+    $('fCart').addEventListener('change', (e) => { App.f.cart = e.target.value; App.f.ut = ''; App.f.colab = ''; App.montarFiltros(); App.render(); });
     $('fComp').addEventListener('change', (e) => { App.f.comp = e.target.value; App.render(); });
     $('fUT').addEventListener('change', (e) => { App.f.ut = e.target.value; App.montarColab(); App.render(); });
     $('fColab').addEventListener('change', (e) => { App.f.colab = e.target.value; App.render(); });
     $('fCat').addEventListener('change', (e) => { App.f.cat = e.target.value; App.render(); });
-    $('fLimpar').addEventListener('click', () => { App.f = { comp: '', ut: '', colab: '', cat: '' }; App.montarFiltros(); App.render(); });
+    $('fLimpar').addEventListener('click', () => { App.f = { cart: '', comp: '', ut: '', colab: '', cat: '' }; App.montarFiltros(); App.render(); });
   }
 
   // ------------------------------------------------------------ layout
   function montarMenu() {
     const p = App.perfil;
-    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span></a>`;
-    let html = item('dashboard') + item('sugestoes');
+    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : ''}</a>`;
+    let html = item('dashboard') + item('sugestoes') + item('planos');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
     $('nav').innerHTML = html;
-    const tipo = p.perfil === 'admin' ? 'Administrador' : (p.acesso_geral ? 'Acesso geral' : 'Usuário');
+    const tipo = p.perfil === 'admin' ? 'Administrador' : p.gestor_planos ? 'Gestor · acesso geral' : (p.acesso_geral ? 'Acesso geral' : 'Usuário');
     $('usuario').innerHTML = `<strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span><br><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<br><span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}<br><button id="sair" type="button">Sair</button>`;
     $('sair').addEventListener('click', async () => { await DB.sair(); location.replace('index.html?saiu=1'); });
   }
@@ -106,7 +132,8 @@
     let t = 'Sem dados importados';
     if (comps.length === 1) t = 'Competência ' + U.rotuloCompLongo(comps[0]) + ' · ' + U.periodoComp(comps[0]);
     else if (comps.length > 1) t = 'Período: ' + U.rotuloCompLongo(comps[0]) + ' a ' + U.rotuloCompLongo(comps[comps.length - 1]);
-    const escopo = App.f.ut ? App.nomeUT(+App.f.ut) : (App.perfil.perfil === 'admin' || App.perfil.acesso_geral ? 'Todas as UTs' : App.uts.length + ' UT(s) sob sua responsabilidade');
+    const cs = App.carteiraSel();
+    const escopo = App.f.ut ? App.nomeUT(+App.f.ut) : cs ? `Carteira de ${cs.nome} (${cs.folhas.length} UTs)` : (App.perfil.perfil === 'admin' || App.perfil.acesso_geral ? 'Todas as UTs' : App.uts.length + ' UT(s) sob sua responsabilidade');
     $('periodo').textContent = t + ' · ' + escopo;
   };
 
@@ -151,6 +178,7 @@
     $('fonte').textContent = 'Fonte: Relatórios de ponto' + (ultima ? ' | Último registro: ' + U.dataBR(ultima) : '') + ' | Gerado em: ' + U.dataHoraBR(new Date());
     window.addEventListener('hashchange', navegar);
     navegar();
+    Planos.atualizarBadge();
   }
   document.addEventListener('DOMContentLoaded', iniciar);
 })();

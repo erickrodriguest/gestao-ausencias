@@ -143,7 +143,7 @@
         <div class="card-topo"><div><h3>Usuários autorizados</h3><div class="ajuda">Somente estes e-mails conseguem criar senha no primeiro acesso. Usuários não são excluídos: desative-os quando necessário.</div></div></div>
         <div class="tabela-wrap" style="max-height:none"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Acesso</th><th class="num">UTs</th><th>Situação</th><th></th></tr></thead><tbody>
         ${usuarios.map((u) => `<tr><td style="font-weight:500">${U.esc(u.nome)}</td><td>${U.esc(u.email)}</td><td>${u.perfil === 'admin' ? 'Administrador' : 'Usuário'}</td>
-          <td>${u.perfil === 'admin' || u.acesso_geral ? '<span class="tag">Geral (todas as UTs)</span>' : '<span class="tag">Por UT</span>'}</td>
+          <td>${u.perfil === 'admin' || u.acesso_geral ? '<span class="tag">Geral (todas as UTs)</span>' : '<span class="tag">Por UT</span>'}${u.gestor_planos ? '<span class="tag">Gestor de planos</span>' : ''}</td>
           <td class="num">${u.perfil === 'admin' || u.acesso_geral ? 'todas' : qtd(u.email)}</td><td>${u.ativo ? 'Ativo' : '<span style="color:#c62828">Inativo</span>'}</td>
           <td style="text-align:right"><button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button></td></tr>`).join('')}
         </tbody></table></div>
@@ -187,6 +187,7 @@
       <div class="campo"><label>Perfil</label><select id="ePerfil"><option value="usuario">Usuário (somente leitura)</option><option value="admin">Administrador (pode alterar dados)</option></select></div>
       <label class="chk"><input type="checkbox" id="eGeral" ${u.acesso_geral ? 'checked' : ''}> Acesso geral (vê todas as UTs)</label>
       <label class="chk"><input type="checkbox" id="eAtivo" ${u.ativo ? 'checked' : ''}> Usuário ativo</label>
+      <label class="chk"><input type="checkbox" id="eGestor" ${u.gestor_planos ? 'checked' : ''}> Gestor de planos de ação (cria planos e define urgências e prazos)</label>
       <div class="campo"><label>Nomes na planilha de UTs (GEOP/COORDENADOR)</label><input id="eAlias" value="${U.esc((u.aliases || []).join('; '))}" placeholder="Ex.: LUANA SOUZA; LUANA CARMO"><span class="dica">Separe por ponto e vírgula. Usados para vincular as UTs automaticamente.</span></div>
       <div id="blocoUT"><label style="font-weight:500;font-size:13px">UTs sob responsabilidade (${meus.size})</label>
         <input id="eBusca" placeholder="Filtrar UTs" style="width:100%;margin:6px 0;border:1px solid #d4d4d4;border-radius:4px;padding:7px 10px">
@@ -206,7 +207,7 @@
       const email = q('eEmail').value.trim().toLowerCase();
       if (!U.emailValido(email)) return U.msg(q('mEdit'), 'erro', 'Informe um e-mail @manserv.com.br válido.');
       if (!q('eNome').value.trim()) return U.msg(q('mEdit'), 'erro', 'Informe o nome.');
-      const reg = { email, nome: q('eNome').value.trim(), perfil: q('ePerfil').value, acesso_geral: q('eGeral').checked, ativo: q('eAtivo').checked,
+      const reg = { email, nome: q('eNome').value.trim(), perfil: q('ePerfil').value, acesso_geral: q('eGeral').checked, ativo: q('eAtivo').checked, gestor_planos: q('eGestor').checked && q('ePerfil').value === 'usuario',
         aliases: q('eAlias').value.split(';').map((s) => s.trim().toUpperCase()).filter(Boolean) };
       q('eSalvar').disabled = true;
       try {

@@ -157,6 +157,10 @@
         base: 'Lei 605/1949, art. 6º; CLT, art. 130'
       });
     }
+    const IDS = [['Indício de abandono', 'abandono'], ['Atestados que somam', 'inss'], ['Atestados recusados', 'cid'], ['Reincidência', 'reincidencia'],
+      ['Atestados frequentes', 'atestados'], ['Atrasos e saídas', 'atrasos'], ['Faltas por falecimento', 'falecimento'], ['UTs com absenteísmo', 'meta'],
+      ['Faltas por necessidade', 'necessidade'], ['Faltas por problema', 'saude'], ['Concentração de faltas', 'segsex'], ['Descontos e reflexos', 'descontos']];
+    for (const x of S) { const m = IDS.find(([t]) => x.titulo.startsWith(t)); x.id = m ? m[1] : 'outro'; }
     const peso = { alta: 0, media: 1, baixa: 2 };
     return S.sort((a, b) => peso[a.prio] - peso[b.prio]);
   }

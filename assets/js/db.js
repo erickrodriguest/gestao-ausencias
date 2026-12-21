@@ -82,7 +82,7 @@
       async importarHoras(id, linhas) { return ok(await sb.rpc('importar_horas', { p_importacao: id, p_linhas: linhas })); },
       async importarUTs(linhas) { return ok(await sb.rpc('importar_uts', { p_linhas: linhas })); },
       async salvarUsuario(u, novo) {
-        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [] };
+        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos };
         if (novo) ok(await sb.from('usuarios').insert(reg)); else ok(await sb.from('usuarios').update(reg).eq('email', reg.email));
       },
       async definirAcessoUT(email, id_folha, ativo) {
@@ -99,6 +99,31 @@
         if (error) throw error;
         if (!data || !data.resposta) throw new Error('Sem resposta');
         return data.resposta;
+      },
+      // ---------- carteiras (filtro por usuário) e plano de ação
+      async carteiras() {
+        const [us, uu] = await Promise.all([
+          ok(await sb.from('usuarios').select('email,nome,perfil,acesso_geral,ativo,gestor_planos').eq('perfil', 'usuario').eq('ativo', true).order('nome')),
+          todas('usuario_uts', 'email,id_folha,ativo')
+        ]);
+        return us.map((u) => ({ ...u, folhas: uu.filter((v) => v.email === u.email && v.ativo).map((v) => Number(v.id_folha)) }));
+      },
+      async planos() {
+        const d = ok(await sb.from('planos_acao').select('*, atividades:plano_atividades(*), registros:plano_registros(*)').order('criado_em', { ascending: false }));
+        for (const p of d) { p.atividades.sort((a, b) => a.ordem - b.ordem); p.registros.sort((a, b) => a.id - b.id); p.id_folhas = (p.id_folhas || []).map(Number); }
+        return d;
+      },
+      async criarPlano(p) { return ok(await sb.rpc('criar_plano', { p })); },
+      async adicionarAtividade(plano, desc, urg, prazo) { return ok(await sb.rpc('adicionar_atividade', { p_plano: plano, p_desc: desc, p_urg: urg, p_prazo: prazo })); },
+      async editarAtividade(id, desc, urg, prazo, motivo) { return ok(await sb.rpc('editar_atividade', { p_id: id, p_desc: desc, p_urg: urg, p_prazo: prazo, p_motivo: motivo || null })); },
+      async atualizarAtividade(id, status, comentario) { return ok(await sb.rpc('atualizar_atividade', { p_id: id, p_status: status, p_comentario: comentario || null })); },
+      async alterarStatusPlano(id, status, comentario) { return ok(await sb.rpc('alterar_status_plano', { p_plano: id, p_status: status, p_comentario: comentario || null })); },
+      async comentarPlano(id, texto) { return ok(await sb.rpc('comentar_plano', { p_plano: id, p_texto: texto })); },
+      async registrarNotificacao(id, para, meio) { return ok(await sb.rpc('registrar_notificacao', { p_plano: id, p_para: para, p_meio: meio })); },
+      async notificar(plano_id, tipo, mensagem) {
+        const { data, error } = await sb.functions.invoke('notificar', { body: { plano_id, tipo, mensagem: mensagem || null } });
+        if (error || !data || !data.enviado) throw new Error((data && data.erro) || (error && error.message) || 'Envio automático indisponível');
+        return data;
       }
     };
   }
@@ -115,6 +140,12 @@
         const S = window.SEED;
         st = { usuarios: S.usuarios, uts: S.uts, usuario_uts: [], contas: {}, importacoes: [], ocorrencias: {}, historico: [], horas: {}, nomes: {}, folhas: {}, duvidas: [] };
         recalc(st);
+        salvar();
+      }
+      // atualização 2: plano de ação
+      if (!st.planos) {
+        st.planos = []; st.seq = { plano: 0, ativ: 0, reg: 0 };
+        for (const u of st.usuarios) if (u.gestor_planos === undefined) u.gestor_planos = ['celio.neves@manserv.com.br', 'tarso.lima@manserv.com.br'].includes(u.email);
         salvar();
       }
       return st;
@@ -148,6 +179,15 @@
     const exigeAdmin = () => { if (!ehAdmin()) throw new Error('Apenas administradores podem realizar alterações.'); };
     const garantirUT = (id, nome) => { const s = carregar(); if (!s.uts.find((t) => t.id_folha === id)) s.uts.push({ id_folha: id, nome: nome || 'UT ' + id, status: 'NÃO MAPEADA' }); };
     const maisLongo = (a, b) => (String(b || '').length > String(a || '').length ? b : a);
+    const gestor = () => { const u = eu(); return !!(u && u.gestor_planos && u.perfil === 'usuario'); };
+    const plano = (id) => { const p = carregar().planos.find((x) => x.id === Number(id)); if (!p) throw new Error('Plano não encontrado.'); return p; };
+    const ativ = (id) => { for (const p of carregar().planos) { const a = p.atividades.find((x) => x.id === Number(id)); if (a) return { p, a }; } throw new Error('Atividade não encontrada.'); };
+    const validarAtiv = (d, u, pz) => {
+      if (!String(d || '').trim()) throw new Error('Descreva a atividade.');
+      if (!['Baixa', 'Média', 'Alta', 'Crítica'].includes(u)) throw new Error('Urgência inválida: ' + u);
+      if (!pz) throw new Error('Informe o prazo da atividade.');
+    };
+    const reg = (p, aid, tipo, texto) => { const s = carregar(); const u = eu(); const agora = new Date().toISOString(); p.registros.push({ id: ++s.seq.reg, plano_id: p.id, atividade_id: aid, autor_email: u.email, autor_nome: u.nome, tipo, texto, criado_em: agora }); p.atualizado_em = agora; };
 
     return {
       async entrar(email, senha) {
@@ -182,7 +222,7 @@
         s.contas[email] = { hash: await U.sha256(email + '|' + senha), criado: new Date().toISOString() };
         salvar(); sessionStorage.removeItem('gam_demo_recuperacao');
       },
-      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo } : null; },
+      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos } : null; },
       async ocorrencias() {
         const v = visiveis(); const s = carregar();
         return Object.values(s.ocorrencias).filter((o) => !v || v.has(o.id_folha));
@@ -251,7 +291,7 @@
         exigeAdmin(); const s = carregar(); const email = u.email.toLowerCase();
         const atual = s.usuarios.find((x) => x.email === email);
         if (novo && atual) throw new Error('Este e-mail já está cadastrado.');
-        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [] };
+        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos };
         if (atual) Object.assign(atual, reg); else s.usuarios.push(reg);
         salvar();
       },
@@ -264,7 +304,76 @@
       async recalcularAcessos() { exigeAdmin(); const n = recalc(carregar()); salvar(); return n; },
       async registrarDuvida(pergunta, resposta, fonte) { const s = carregar(); s.duvidas.push({ id: s.duvidas.length + 1, email: sessao().email, pergunta, resposta, fonte, criado_em: new Date().toISOString() }); salvar(); },
       async duvidas() { const s = carregar(); const u = eu(); return [...s.duvidas].reverse().filter((d) => ehAdmin() || d.email === u.email); },
-      async perguntarIA() { throw new Error('IA indisponível no modo demonstração'); }
+      async perguntarIA() { throw new Error('IA indisponível no modo demonstração'); },
+      // ---------- carteiras e plano de ação (mesmas regras do banco)
+      async carteiras() {
+        if (!geral()) throw new Error('Sem permissão.');
+        const s = carregar();
+        return s.usuarios.filter((u) => u.perfil === 'usuario' && u.ativo).sort((a, b) => a.nome.localeCompare(b.nome))
+          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos, folhas: s.usuario_uts.filter((v) => v.email === u.email && v.ativo).map((v) => v.id_folha) }));
+      },
+      async planos() {
+        const u = eu(); const s = carregar();
+        return JSON.parse(JSON.stringify(s.planos.filter((p) => ehAdmin() || gestor() || p.responsavel_email === u.email))).reverse();
+      },
+      async criarPlano(p) {
+        const s = carregar(); if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem criar planos de ação.');
+        const resp = String(p.responsavel_email || '').toLowerCase();
+        const ru = s.usuarios.find((x) => x.email === resp && x.ativo && x.perfil === 'usuario');
+        if (!ru) throw new Error('Responsável inválido: o plano deve ser designado a um usuário ativo que não seja administrador.');
+        if (resp === eu().email) throw new Error('Escolha outro responsável para o plano.');
+        if (!String(p.titulo || '').trim()) throw new Error('Informe o título do plano.');
+        if (!(p.atividades || []).length) throw new Error('Inclua pelo menos uma atividade.');
+        p.atividades.forEach((a) => validarAtiv(a.descricao, a.urgencia, a.prazo));
+        const id = ++s.seq.plano; const agora = new Date().toISOString();
+        const plano = { id, titulo: p.titulo.trim(), diagnostico: p.diagnostico || null, responsavel_email: resp, responsavel_nome: ru.nome, criado_por: eu().email, criado_por_nome: eu().nome,
+          id_folhas: (p.id_folhas || []).map(Number), origem: p.origem || null, status: 'Aberto', criado_em: agora, atualizado_em: agora, atividades: [], registros: [] };
+        p.atividades.forEach((a, i) => plano.atividades.push({ id: ++s.seq.ativ, plano_id: id, ordem: i + 1, descricao: a.descricao.trim(), urgencia: a.urgencia, prazo: a.prazo, status: 'Pendente', concluida_em: null, criado_em: agora }));
+        s.planos.push(plano); reg(plano, null, 'criacao', `Plano criado e designado a ${ru.nome} com ${p.atividades.length} atividade(s).`); salvar(); return id;
+      },
+      async adicionarAtividade(pid, desc, urg, prazo) {
+        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem incluir atividades.');
+        const p = plano(pid); if (['Concluído', 'Cancelado'].includes(p.status)) throw new Error('Reabra o plano antes de incluir atividades.');
+        validarAtiv(desc, urg, prazo); const s = carregar();
+        const a = { id: ++s.seq.ativ, plano_id: pid, ordem: p.atividades.length + 1, descricao: desc.trim(), urgencia: urg, prazo, status: 'Pendente', concluida_em: null, criado_em: new Date().toISOString() };
+        p.atividades.push(a); if (p.status === 'Aguardando validação') p.status = 'Em andamento';
+        reg(p, a.id, 'edicao', `Nova atividade: "${a.descricao}" · urgência ${urg} · prazo ${U.dataBR(prazo)}.`); salvar(); return a.id;
+      },
+      async editarAtividade(id, desc, urg, prazo, motivo) {
+        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem alterar urgência e prazo.');
+        const { p, a } = ativ(id); validarAtiv(desc, urg, prazo); let m = '';
+        if (a.urgencia !== urg) m += ` urgência ${a.urgencia} → ${urg};`;
+        if (a.prazo !== prazo) m += ` prazo ${U.dataBR(a.prazo)} → ${U.dataBR(prazo)};`;
+        if (a.descricao !== desc.trim()) m += ' descrição alterada;';
+        if (!m) return;
+        const antes = a.descricao; Object.assign(a, { descricao: desc.trim(), urgencia: urg, prazo });
+        reg(p, id, 'edicao', `Atividade "${antes}":${m}${motivo && motivo.trim() ? ' Motivo: ' + motivo.trim() : ''}`); salvar();
+      },
+      async atualizarAtividade(id, status, coment) {
+        const { p, a } = ativ(id); const u = eu();
+        if (!(p.responsavel_email === u.email || gestor())) throw new Error('Somente o responsável pelo plano pode atualizar esta atividade.');
+        if (['Concluído', 'Cancelado'].includes(p.status)) throw new Error('Este plano está encerrado.');
+        if (status === 'Cancelada' && !gestor()) throw new Error('Somente o gestor pode cancelar uma atividade.');
+        if (status === 'Concluída' && !String(coment || '').trim()) throw new Error('Descreva o que foi feito para concluir a atividade.');
+        const ant = a.status; a.status = status; a.concluida_em = status === 'Concluída' ? new Date().toISOString() : null;
+        reg(p, id, 'status', `Atividade "${a.descricao}": ${ant} → ${status}.${coment && coment.trim() ? ' ' + coment.trim() : ''}`);
+        const abertas = p.atividades.filter((x) => ['Pendente', 'Em andamento'].includes(x.status)).length;
+        const novo = abertas === 0 ? 'Aguardando validação' : (['Aberto', 'Aguardando validação'].includes(p.status) ? 'Em andamento' : p.status);
+        if (novo !== p.status) { reg(p, null, 'status', `Plano: ${p.status} → ${novo}.`); p.status = novo; }
+        salvar(); return p.status;
+      },
+      async alterarStatusPlano(pid, status, coment) {
+        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem encerrar ou reabrir planos.');
+        const p = plano(pid); const ant = p.status; p.status = status;
+        reg(p, null, 'status', `Plano: ${ant} → ${status}.${coment && coment.trim() ? ' ' + coment.trim() : ''}`); salvar();
+      },
+      async comentarPlano(pid, texto) {
+        const p = plano(pid); if (!String(texto || '').trim()) throw new Error('Escreva o comentário.');
+        if (!(gestor() || p.responsavel_email === eu().email)) throw new Error('Sem permissão para comentar neste plano.');
+        reg(p, null, 'comentario', texto.trim()); salvar();
+      },
+      async registrarNotificacao(pid, para, meio) { const p = plano(pid); const d = carregar().usuarios.find((x) => x.email === para); reg(p, null, 'notificacao', `Notificação enviada para ${d ? d.nome : para} (${meio}).`); salvar(); },
+      async notificar() { throw new Error('Envio automático indisponível no modo demonstração'); }
     };
   }
 
