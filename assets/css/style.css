@@ -325,3 +325,9 @@ table.ativs select{border:1px solid var(--borda);border-radius:4px;padding:5px;f
 .dlg{background:#fff;border-radius:var(--raio);width:min(520px,94%);padding:22px;max-height:90vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .dlg h3{margin:0 0 12px;font-size:18px}
 .dlg-bot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+/* Atualização 3: aviso de base incompleta do índice */
+.alerta-base{background:#fff3ee;border:1px solid #ffd7cc;border-left:4px solid var(--laranja);border-radius:var(--raio);padding:10px 14px;font-size:13px;line-height:1.5}
+.alerta-base b{font-weight:600}
+.cobertura td.ok{color:#2e7d4f;font-weight:600}
+.cobertura td.falta{color:#9c3022;font-weight:600}

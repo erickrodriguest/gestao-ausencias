@@ -67,8 +67,14 @@
     r.indice = trabBase > 0 ? (ausBase / (trabBase + ausBase)) * 100 : null;
     r.temBase = trabBase > 0;
     r.absComp = {};
+    const comBase = new Set(Object.keys(baseKey));
     for (const h of hb) { const a = r.absComp[h.competencia] || (r.absComp[h.competencia] = { trab: 0, aus: 0 }); a.trab += h.horas_trabalhadas; }
-    for (const [c, a] of Object.entries(r.absComp)) a.aus = oc.filter((o) => o.competencia === c && hb.some((h) => h.competencia === c && h.id_folha === o.id_folha)).reduce((s, o) => s + o.horas, 0);
+    for (const o of oc) { const a = r.absComp[o.competencia]; if (a && comBase.has(o.id_folha + '|' + o.competencia)) a.aus += o.horas; }
+    // Cobertura: competências com ausências, mas sem horas trabalhadas importadas
+    const compsBase = new Set(hb.filter((h) => h.horas_trabalhadas > 0).map((h) => h.competencia));
+    r.semBase = [...new Set(oc.map((o) => o.competencia))].filter((c) => !compsBase.has(c)).sort();
+    const sb = new Set(r.semBase);
+    r.horasSemBase = oc.filter((o) => sb.has(o.competencia)).reduce((s, o) => s + o.horas, 0);
     return r;
   }
   window.Agregador = agregar;
@@ -97,7 +103,9 @@
       kpi(U.grande(A.totalH), 'Horas de ausência', U.n1(A.totalH) + ' h'),
       kpi(U.n0(A.n), 'Ocorrências', ''),
       kpi(U.n0(A.colabs.size), 'Colaboradores com ausência', ''),
-      kpi(A.indice === null ? '–' : U.n1(A.indice) + '<small>%</small>', 'Índice de absenteísmo', A.indice === null ? 'importe as horas trabalhadas' : 'meta ' + U.n1(APP_CONFIG.META_ABSENTEISMO) + '%'),
+      kpi(A.indice === null ? '–' : U.n1(A.indice) + '<small>%</small>', 'Índice de absenteísmo',
+        A.indice === null ? (A.semBase.length ? 'sem horas trabalhadas de ' + A.semBase.map(U.rotuloCompLongo).join(', ') : 'importe as horas trabalhadas')
+          : 'meta ' + U.n1(APP_CONFIG.META_ABSENTEISMO) + '%' + (A.semBase.length ? ' · sem ' + A.semBase.map(U.rotuloCompLongo).join(', ') : '')),
       kpi(U.grande(h('Falta injustificada')), 'Horas de falta injustificada', (A.porCat['Falta injustificada'] ? A.porCat['Falta injustificada'].n : 0) + ' ocorrências'),
       kpi(U.grande(h('Atestado médico')), 'Horas de atestado médico', (A.porCat['Atestado médico'] ? A.porCat['Atestado médico'].n : 0) + ' ocorrências'),
       kpi(U.grande(h('Atraso') + h('Saída antecipada')), 'Horas de atrasos e saídas', ((A.porCat['Atraso'] || { n: 0 }).n + (A.porCat['Saída antecipada'] || { n: 0 }).n) + ' ocorrências'),
@@ -105,7 +113,13 @@
     ].join('');
 
     const legCat = legendaHTML(catPresentes.map((c) => [c.id, c.cor]));
+    const listaSem = A.semBase.map(U.rotuloCompLongo).join(', ');
+    const alertaBase = A.semBase.length ? `<div class="alerta-base" role="status"><b>Índice de absenteísmo incompleto.</b>
+      ${A.semBase.length === 1 ? 'A competência' : 'As competências'} <b>${listaSem}</b> ${A.semBase.length === 1 ? 'tem' : 'têm'} ausências importadas (${U.horas(A.horasSemBase)}), mas ainda não ${A.semBase.length === 1 ? 'tem' : 'têm'} as <b>horas trabalhadas</b>, que são a base de cálculo do índice.
+      Por isso ${A.semBase.length === 1 ? 'ela não entra' : 'elas não entram'} no índice${A.indice === null ? '' : ' exibido'}.
+      ${App.ehAdmin() ? 'Para corrigir, importe o relatório de ponto do mesmo período que traz os eventos <b>"Horas Trabalhadas"</b> (como o "Resumo Ocorrências… Excel 2").' : 'A administração precisa importar o relatório de horas trabalhadas desse período.'}</div>` : '';
     cont.innerHTML = `
+      ${alertaBase}
       <section class="kpis" aria-label="Indicadores">${kpis}</section>
       ${oc.length === 0 ? '<div class="card"><div class="vazio">Nenhuma ausência para os filtros selecionados.</div></div>' : ''}
       <section class="grade g-21">
@@ -223,7 +237,7 @@
         plugins: { tooltip: { filter: (it) => it.raw > 0, callbacks: {
           title: (it) => 'Competência ' + U.rotuloCompLongo(comps[it[0].dataIndex]),
           label: (it) => ` ${it.dataset.label}: ${U.horas(it.raw)}`,
-          footer: (it) => { const m = comps[it[0].dataIndex]; const a = Aall.absComp[m]; return 'Total: ' + U.horas(Aall.porComp[m].h) + ' · ' + Aall.porComp[m].n + ' ocorrências' + (a && a.trab ? ' · absenteísmo ' + U.pct(a.aus / (a.trab + a.aus) * 100) : ''); } } } },
+          footer: (it) => { const m = comps[it[0].dataIndex]; const a = Aall.absComp[m]; return 'Total: ' + U.horas(Aall.porComp[m].h) + ' · ' + Aall.porComp[m].n + ' ocorrências' + (a && a.trab ? ' · absenteísmo ' + U.pct(a.aus / (a.trab + a.aus) * 100) : ' · absenteísmo: sem horas trabalhadas'); } } } },
         onClick: (e, els) => { if (els.length) { App.f.comp = comps[els[0].index]; document.getElementById('fComp').value = App.f.comp; App.render(); } },
         onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; }
       }
@@ -233,7 +247,7 @@
     const meta = APP_CONFIG.META_ABSENTEISMO;
     const abs = Object.entries(A.absUT).map(([f, a]) => ({ f: +f, aus: a.aus, trab: a.trab, pct: a.trab + a.aus > 0 ? a.aus / (a.trab + a.aus) * 100 : 0 })).filter((x) => x.trab > 0).sort((a, b) => b.pct - a.pct).slice(0, 15);
     const wAbs = $('wAbs');
-    if (!A.temBase) { if (wAbs) wAbs.innerHTML = vazio('Importe o relatório com as horas trabalhadas (ex.: "Resumo Ocorrências… Excel 2") para calcular o índice.'); }
+    if (!A.temBase) { if (wAbs) wAbs.innerHTML = vazio(A.semBase.length ? `Sem horas trabalhadas importadas para ${listaSem}. Importe o relatório de horas trabalhadas desse período (ex.: "Resumo Ocorrências… Excel 2") para calcular o índice.` : 'Importe o relatório com as horas trabalhadas (ex.: "Resumo Ocorrências… Excel 2") para calcular o índice.'); }
     else {
       wAbs.style.height = Math.max(280, abs.length * 26 + 40) + 'px';
       novo('cAbs', {

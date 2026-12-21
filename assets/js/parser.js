@@ -89,11 +89,12 @@
     const achar = (...nomes) => { for (const n of nomes) { const k = cab.cols.find((x) => x.n === n); if (k) return k.c; } return null; };
     const c = {
       folhaId: achar('id folha'), folha: achar('folha'), contr: achar('id contratado', 're', 'matricula'), nome: achar('nome'),
-      data: achar('data', 'data/hora', 'data hora'), just: achar('justificativa'), jd: achar('justificativa descrita'),
-      qtd: achar('qtde', 'quantidade', 'horas', 'qtd'), horario: achar('horario'), tipoDia: achar('tipo dia'), status: achar('status'), log: achar('log')
+      data: achar('data', 'data/hora', 'data hora', 'data ocorrencia', 'data da ocorrencia', 'dia'), just: achar('justificativa'), jd: achar('justificativa descrita'),
+      qtd: achar('qtde', 'quantidade', 'horas', 'qtd', 'qtde horas', 'quantidade de horas', 'total de horas', 'total horas'), horario: achar('horario'), tipoDia: achar('tipo dia'), status: achar('status'), log: achar('log')
     };
     // Evento: coluna "Evento" ou a coluna "Evento de Ponto" que contém texto (há duas: código e descrição)
-    const candEvento = cab.cols.filter((x) => x.n === 'evento' || x.n === 'evento de ponto' || x.n === 'descricao do evento');
+    // aceita variações de nome: "Evento", "Evento de Ponto", "Evento de Ponto.1", "Descrição do Evento", "Ocorrência"...
+    const candEvento = cab.cols.filter((x) => /^evento/.test(x.n) || /^descri[cç][aã]o (do )?evento/.test(x.n) || /^ocorrencia$/.test(x.n));
     c.evento = null;
     for (const k of candEvento) {
       let txt = 0, tot = 0;
@@ -103,7 +104,8 @@
       if (tot && txt / tot > 0.5) { c.evento = k.c; break; }
     }
     if (c.folhaId === null || c.contr === null || c.data === null || c.evento === null) {
-      res.avisos.push('Planilha "' + res._aba + '": colunas obrigatórias não encontradas (Id Folha, Id Contratado, Data, Evento).');
+      const falta = [['Id Folha', c.folhaId], ['Id Contratado', c.contr], ['Data', c.data], ['Evento', c.evento]].filter(([, v]) => v === null).map(([n]) => n);
+      res.avisos.push('Planilha "' + res._aba + '": não encontrei a(s) coluna(s) ' + falta.join(', ') + '. Confira se o arquivo é o relatório original exportado do sistema de ponto.');
       return;
     }
     const mapa = res._mapa; const horas = res._horas;

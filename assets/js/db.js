@@ -20,11 +20,16 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
     });
 
+    // Lê todas as linhas em páginas de 1.000. A ordenação por uma chave única é
+    // OBRIGATÓRIA: sem ela o banco pode devolver linhas repetidas ou pular linhas
+    // entre uma página e outra (correção da atualização 3).
     async function todas(tabela, colunas = '*', ordem) {
       const out = []; const passo = 1000;
+      const ordens = Array.isArray(ordem) ? ordem : [ordem];
+      if (!ordem) throw new Error('Leitura paginada de "' + tabela + '" sem ordenação.');
       for (let de = 0; ; de += passo) {
         let q = sb.from(tabela).select(colunas).range(de, de + passo - 1);
-        if (ordem) q = q.order(ordem, { ascending: true });
+        for (const o of ordens) q = q.order(o, { ascending: true });
         const { data, error } = await q;
         if (error) throw error;
         out.push(...data);
@@ -72,10 +77,10 @@
       async redefinirSenha(senha) { const { error } = await sb.auth.updateUser({ password: senha }); if (error) throw error; },
       async perfil() { return ok(await sb.rpc('meu_perfil')); },
       async ocorrencias() { return todas('ocorrencias', 'chave,id_folha,folha,id_contratado,nome,data,competencia,categoria,evento,justificativa,justificativa_descrita,horas', 'chave'); },
-      async horasMensal() { return todas('vw_horas_mensal', '*'); },
+      async horasMensal() { return todas('vw_horas_mensal', '*', ['id_folha', 'id_contratado', 'competencia']); },
       async uts() { return todas('uts', '*', 'id_folha'); },
       async usuarios() { return ok(await sb.from('usuarios').select('*').order('perfil').order('nome')); },
-      async usuarioUts() { return todas('usuario_uts', '*'); },
+      async usuarioUts() { return todas('usuario_uts', '*', ['email', 'id_folha']); },
       async importacoes() { return ok(await sb.from('importacoes').select('*').order('importado_em', { ascending: false }).limit(200)); },
       async criarImportacao(meta) { return ok(await sb.from('importacoes').insert(meta).select('id').single()).id; },
       async importarOcorrencias(id, linhas) { return ok(await sb.rpc('importar_ocorrencias', { p_importacao: id, p_linhas: linhas })); },
@@ -104,7 +109,7 @@
       async carteiras() {
         const [us, uu] = await Promise.all([
           ok(await sb.from('usuarios').select('email,nome,perfil,acesso_geral,ativo,gestor_planos').eq('perfil', 'usuario').eq('ativo', true).order('nome')),
-          todas('usuario_uts', 'email,id_folha,ativo')
+          todas('usuario_uts', 'email,id_folha,ativo', ['email', 'id_folha'])
         ]);
         return us.map((u) => ({ ...u, folhas: uu.filter((v) => v.email === u.email && v.ativo).map((v) => Number(v.id_folha)) }));
       },

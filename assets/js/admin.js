@@ -30,9 +30,12 @@
             <li><b>Relação de UTs</b>: atualize em <a href="#acessos">Usuários e UTs</a>.</li>
             <li><b>Nada é excluído.</b> Se um registro (colaborador + data + tipo) já existir, ele é <b>atualizado</b> e a versão anterior fica guardada no histórico. Registros novos são incluídos.</li>
             <li>A competência segue o período de ponto do dia ${APP_CONFIG.DIA_INICIO_COMPETENCIA} ao dia ${APP_CONFIG.DIA_INICIO_COMPETENCIA - 1}.</li>
+            <li><b>Índice de absenteísmo:</b> para cada competência, importe <b>as ausências e as horas trabalhadas</b> do mesmo período. Confira a tabela abaixo.</li>
           </ol>
         </div>
-      </section>`;
+      </section>
+      <section class="card" id="cobertura"></section>`;
+    cobertura();
     const drop = $('drop'), inp = $('arq');
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('sobre'); }));
     ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('sobre'); }));
@@ -40,6 +43,25 @@
     inp.addEventListener('change', () => { processar([...inp.files]); inp.value = ''; });
     $('btnCancelar').onclick = () => importar();
     $('btnImportar').onclick = gravar;
+  }
+
+  // Situação de cada competência: tem ausências? tem horas trabalhadas? índice
+  function cobertura() {
+    const el = $('cobertura'); if (!el) return;
+    const comps = [...new Set([...App.oc.map((o) => o.competencia), ...App.hb.map((h) => h.competencia)])].sort().reverse();
+    if (!comps.length) { el.innerHTML = '<div class="card-topo"><div><h3>Situação das competências</h3><div class="ajuda">Nenhum dado importado ainda.</div></div></div>'; return; }
+    const linhas = comps.map((c) => {
+      const oc = App.oc.filter((o) => o.competencia === c), hb = App.hb.filter((h) => h.competencia === c);
+      const A = Dashboard.agregar(oc, hb);
+      const trab = hb.reduce((s, h) => s + h.horas_trabalhadas, 0);
+      return `<tr><td><b>${U.rotuloCompLongo(c)}</b><br><small style="color:#8a8a8a">${U.periodoComp(c)}</small></td>
+        <td class="num ${oc.length ? 'ok' : 'falta'}">${oc.length ? `${U.n0(oc.length)} · ${U.horas(A.totalH)}` : '✗ não importadas'}</td>
+        <td class="num ${trab ? 'ok' : 'falta'}">${trab ? `${U.n0(new Set(hb.map((h) => h.id_contratado)).size)} colab. · ${U.n0(trab)} h` : '✗ não importadas'}</td>
+        <td class="num">${A.indice === null ? '–' : U.pct(A.indice)}</td>
+        <td>${oc.length && trab ? '✓ Completa' : !trab ? '<b style="color:#9c3022">Falta o relatório de horas trabalhadas</b>' : '<b style="color:#9c3022">Falta o relatório de ocorrências</b>'}</td></tr>`;
+    }).join('');
+    el.innerHTML = `<div class="card-topo"><div><h3>Situação das competências</h3><div class="ajuda">O índice de absenteísmo só é calculado quando a competência tem ausências <b>e</b> horas trabalhadas importadas.</div></div></div>
+      <div class="tabela-wrap" style="max-height:none"><table class="t cobertura"><thead><tr><th>Competência</th><th class="num">Ausências</th><th class="num">Horas trabalhadas</th><th class="num">Índice</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
   }
 
   async function processar(arquivos) {
@@ -51,12 +73,13 @@
       try {
         const r = await Parser.analisar(f);
         r._el = el; analises.push(r);
-        mostrarAnalise(r);
       } catch (e) {
         console.error(e);
         el.innerHTML = `<div class="nome"><span>${U.esc(f.name)}</span></div><div class="msg msg-erro" style="margin:8px 0 0">Não foi possível ler o arquivo: ${U.esc(e.message)}</div>`;
       }
     }
+    // mostra as análises só depois de ler o lote inteiro (o aviso de horas considera todos os arquivos)
+    analises.filter((a) => !a._feito && a._el && a.tipo !== undefined).forEach(mostrarAnalise);
     atualizarBarra();
   }
 
@@ -78,6 +101,12 @@
       </div>
       <div style="margin-top:8px">${cats}</div>
       ${ign.length ? `<details style="margin-top:6px;font-size:12px;color:#5b5b5b"><summary>${ign.reduce((s, [, n]) => s + n, 0)} linha(s) de outros eventos não considerados como ausência</summary>${ign.map(([e, n]) => `<span class="tag">${U.esc(e)}: ${n}</span>`).join('')}</details>` : ''}
+      ${(() => {
+        if (!r.ocorrencias.length || r.horas.length) return '';
+        const comps = [...new Set(r.ocorrencias.map((o) => U.competencia(o.data)))];
+        const sem = comps.filter((c) => !App.hb.some((h) => h.competencia === c && h.horas_trabalhadas > 0) && !analises.some((x) => x.horas.some((h) => U.competencia(h.data) === c)));
+        return sem.length ? `<div class="msg msg-info" style="margin:8px 0 0">Este arquivo não traz <b>horas trabalhadas</b>. Para calcular o índice de absenteísmo de <b>${sem.map(U.rotuloCompLongo).join(', ')}</b>, importe também o relatório de horas trabalhadas do mesmo período (como o "Resumo Ocorrências… Excel 2").</div>` : '';
+      })()}
       ${r.duplicadas ? `<div class="dica" style="margin-top:4px">${r.duplicadas} linha(s) repetidas no arquivo (mesmo colaborador, dia e tipo) foram somadas.</div>` : ''}` : ''}
       ${r.tipo === 'uts' ? `<div class="det"><div><b>${r.uts.length}</b><small>UTs na planilha</small></div></div><div class="dica" style="margin-top:6px">Os vínculos de acesso serão recalculados pelos nomes de GEOP e COORDENADOR.</div>` : ''}
       <div class="progresso hidden"><i></i></div><div class="resultado"></div>`;
@@ -129,6 +158,7 @@
     btn.textContent = 'Confirmar importação'; btn.disabled = false; $('btnCancelar').disabled = false;
     atualizarBarra();
     await App.carregarDados();
+    cobertura();
     U.toast(erro ? 'Importação concluída com erros. Veja os detalhes.' : 'Importação concluída! O dashboard já está atualizado.', erro);
   }
 

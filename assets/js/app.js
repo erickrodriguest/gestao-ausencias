@@ -34,7 +34,11 @@
     const nomeMaior = (id, n) => { if (n && String(n).length > String(App.nomes[id] || '').length) App.nomes[id] = n; };
     for (const o of oc) { o.horas = Number(o.horas) || 0; o.competencia = String(o.competencia).slice(0, 10); o.data = String(o.data).slice(0, 10); nomeMaior(o.id_contratado, o.nome); }
     for (const h of hb) { h.horas_trabalhadas = Number(h.horas_trabalhadas) || 0; h.horas_efetivas = Number(h.horas_efetivas) || 0; h.competencia = String(h.competencia).slice(0, 10); nomeMaior(h.id_contratado, h.nome); }
-    App.oc = oc; App.hb = hb;
+    // Proteção: descarta linhas repetidas (mesma UT + colaborador + competência / mesma chave)
+    const unico = (lista, chave) => { const vistos = new Set(); return lista.filter((x) => { const k = chave(x); if (vistos.has(k)) return false; vistos.add(k); return true; }); };
+    App.oc = unico(oc, (o) => o.chave);
+    App.hb = unico(hb, (h) => h.id_folha + '|' + h.id_contratado + '|' + h.competencia);
+    if (App.oc.length !== oc.length || App.hb.length !== hb.length) console.warn('Linhas repetidas descartadas na leitura:', oc.length - App.oc.length, hb.length - App.hb.length);
     App.montarFiltros();
   };
 
