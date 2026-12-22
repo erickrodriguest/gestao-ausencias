@@ -18,6 +18,7 @@
     dashboard: { titulo: 'Gestão de Ausências - Visão Geral', icone: 'dash', rotulo: 'Dashboard', filtros: true, render: () => Dashboard.render() },
     sugestoes: { titulo: 'Sugestões de Ação e Dúvidas', icone: 'sug', rotulo: 'Sugestões e dúvidas', filtros: true, render: () => Sugestoes.render() },
     planos: { titulo: 'Plano de Ação', icone: 'plano', rotulo: 'Plano de Ação', render: () => Planos.render() },
+    atestados: { titulo: 'Atestados Médicos · Manserv Med', icone: 'med', rotulo: 'Atestados', render: () => Atestados.render() },
     importar: { titulo: 'Importar Relatórios', icone: 'imp', rotulo: 'Importar relatórios', admin: true, render: () => Admin.importar() },
     acessos: { titulo: 'Usuários e Unidades de Trabalho', icone: 'usu', rotulo: 'Usuários e UTs', admin: true, render: () => Admin.acessos() },
     historico: { titulo: 'Histórico de Importações', icone: 'hist', rotulo: 'Histórico', admin: true, render: () => Admin.historico() },
@@ -122,12 +123,14 @@
   // ------------------------------------------------------------ layout
   function montarMenu() {
     const p = App.perfil;
-    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : ''}</a>`;
-    let html = item('dashboard') + item('sugestoes') + item('planos');
+    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : id === 'atestados' ? '<b class="badge hidden" id="badgeAtestados"></b>' : ''}</a>`;
+    let html = item('dashboard') + item('atestados') + item('sugestoes') + item('planos');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
     $('nav').innerHTML = html;
     const tipo = p.perfil === 'admin' ? 'Administrador' : p.gestor_planos ? 'Gestor · acesso geral' : (p.acesso_geral ? 'Acesso geral' : 'Usuário');
-    $('usuario').innerHTML = `<strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span><br><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<br><span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}<br><button id="sair" type="button">Sair</button>`;
+    const iniciais = String(p.nome || p.email).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+    $('usuario').innerHTML = `<span class="avatar" aria-hidden="true">${U.esc(iniciais)}</span><strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span>
+      <div class="perfis"><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}</div><button id="sair" type="button">Sair</button>`;
     $('sair').addEventListener('click', async () => { await DB.sair(); location.replace('index.html?saiu=1'); });
   }
 
@@ -183,6 +186,7 @@
     window.addEventListener('hashchange', navegar);
     navegar();
     Planos.atualizarBadge();
+    Atestados.atualizarBadge();
   }
   document.addEventListener('DOMContentLoaded', iniciar);
 })();

@@ -27,6 +27,8 @@
           <ol class="passos">
             <li><b>Ocorrências de ponto</b> (ex.: "Resumo Ocorrências Contrat/Data/Just" ou "Falta e Débito BH"): cada linha vira uma ausência classificada como falta injustificada, falta compensada (BH), atestado médico, atraso, saída antecipada ou outras.</li>
             <li><b>Horas trabalhadas</b> (eventos "Horas Trabalhadas"/"Horas Efetivas Trabalhadas"): servem de base para o índice de absenteísmo.</li>
+            <li><b>Absenteísmo APDATA x SIG</b>: traz por dia as horas médicas (atestados), as injustificadas (atrasos, saídas e faltas) e as previstas (base do índice).</li>
+            <li><b>Manserv Med</b>: atestados enviados pelo aplicativo, com status, CID e dias de afastamento. Alimenta a área <a href="#atestados">Atestados</a>.</li>
             <li><b>Relação de UTs</b>: atualize em <a href="#acessos">Usuários e UTs</a>.</li>
             <li><b>Nada é excluído.</b> Se um registro (colaborador + data + tipo) já existir, ele é <b>atualizado</b> e a versão anterior fica guardada no histórico. Registros novos são incluídos.</li>
             <li>A competência segue o período de ponto do dia ${APP_CONFIG.DIA_INICIO_COMPETENCIA} ao dia ${APP_CONFIG.DIA_INICIO_COMPETENCIA - 1}.</li>
@@ -84,7 +86,7 @@
   }
 
   function mostrarAnalise(r) {
-    const tipo = r.tipo === 'uts' ? 'Relação de UTs' : r.tipo === 'ponto' ? (r.ocorrencias.length && r.horas.length ? 'Ocorrências + horas trabalhadas' : r.ocorrencias.length ? 'Ocorrências de ponto' : 'Horas trabalhadas') : 'Não reconhecido';
+    const tipo = r.tipo === 'apdata' ? 'Absenteísmo APDATA x SIG' : r.tipo === 'med' ? 'Atestados Manserv Med' : r.tipo === 'uts' ? 'Relação de UTs' : r.tipo === 'ponto' ? (r.ocorrencias.length && r.horas.length ? 'Ocorrências + horas trabalhadas' : r.ocorrencias.length ? 'Ocorrências de ponto' : 'Horas trabalhadas') : 'Não reconhecido';
     const cats = Object.entries(r.porCategoria).map(([c, v]) => `<span class="tag"><i style="background:${U.corCat(c)}"></i>${U.esc(c)}: ${v.n} · ${U.n1(v.h)} h</span>`).join('');
     const ign = Object.entries(r.ignorados);
     r._el.innerHTML = `
@@ -104,10 +106,32 @@
       ${(() => {
         if (!r.ocorrencias.length || r.horas.length) return '';
         const comps = [...new Set(r.ocorrencias.map((o) => U.competencia(o.data)))];
-        const sem = comps.filter((c) => !App.hb.some((h) => h.competencia === c && h.horas_trabalhadas > 0) && !analises.some((x) => x.horas.some((h) => U.competencia(h.data) === c)));
+        const sem = comps.filter((c) => !App.hb.some((h) => h.competencia === c && h.horas_trabalhadas > 0) && !analises.some((x) => [...x.horas, ...(x.horasComplementares || [])].some((h) => U.competencia(h.data) === c)));
         return sem.length ? `<div class="msg msg-info" style="margin:8px 0 0">Este arquivo não traz <b>horas trabalhadas</b>. Para calcular o índice de absenteísmo de <b>${sem.map(U.rotuloCompLongo).join(', ')}</b>, importe também o relatório de horas trabalhadas do mesmo período (como o "Resumo Ocorrências… Excel 2").</div>` : '';
       })()}
       ${r.duplicadas ? `<div class="dica" style="margin-top:4px">${r.duplicadas} linha(s) repetidas no arquivo (mesmo colaborador, dia e tipo) foram somadas.</div>` : ''}` : ''}
+      ${r.tipo === 'apdata' ? `
+      <div class="det">
+        <div><b>${U.n0(r.linhasLidas)}</b><small>dias de colaboradores</small></div>
+        <div><b>${U.n1(r.apdata.medicas)}</b><small>horas de atestado médico (${U.n0(r.apdata.diasAtestado)} dias)</small></div>
+        <div><b>${U.n1(r.apdata.injustificadas)}</b><small>horas injustificadas</small></div>
+        <div><b>${U.n0(r.apdata.atrasos)}</b><small>atrasos/saídas (parciais)</small></div>
+        <div><b>${U.n0(r.apdata.faltasDia)}</b><small>faltas de dia inteiro</small></div>
+        <div><b>${U.n0(r.apdata.previstas)}</b><small>horas previstas (base do índice)</small></div>
+        <div class="per"><b style="font-size:16px;padding-top:4px">${U.dataBR(r.periodo.ini)} a ${U.dataBR(r.periodo.fim)}</b><small>período · ${U.n0(r.qtdColab)} colaboradores em ${U.n0(r.qtdUTs)} UTs</small></div>
+      </div>
+      <div style="margin-top:8px">${cats}</div>
+      <div class="dica" style="margin-top:6px">Atestados e atrasos <b>atualizam</b> o registro do dia. Faltas de dia inteiro e horas previstas só <b>complementam</b> o que ainda não existe, sem substituir o que veio dos outros relatórios.</div>` : ''}
+      ${r.tipo === 'med' ? `
+      <div class="det">
+        <div><b>${U.n0(r.linhasLidas)}</b><small>envios no arquivo</small></div>
+        <div><b>${U.n0(r.atestados.length)}</b><small>atestados distintos</small></div>
+        <div><b>${U.n0(r.duplicadas)}</b><small>reenvios idênticos agrupados</small></div>
+        <div><b>${U.n0(new Set(r.atestados.map((a) => a.cpf)).size)}</b><small>colaboradores</small></div>
+        <div><b>${U.n0(r.qtdUTs)}</b><small>UTs</small></div>
+        <div class="per"><b style="font-size:16px;padding-top:4px">${U.dataBR(r.periodo.ini)} a ${U.dataBR(r.periodo.fim)}</b><small>período de envio</small></div>
+      </div>
+      <div style="margin-top:8px">${Object.entries(r.porStatus || {}).sort((a, b) => b[1] - a[1]).map(([st, n]) => `<span class="tag">${U.esc(st)}: ${n}</span>`).join('')}</div>` : ''}
       ${r.tipo === 'uts' ? `<div class="det"><div><b>${r.uts.length}</b><small>UTs na planilha</small></div></div><div class="dica" style="margin-top:6px">Os vínculos de acesso serão recalculados pelos nomes de GEOP e COORDENADOR.</div>` : ''}
       <div class="progresso hidden"><i></i></div><div class="resultado"></div>`;
   }
@@ -116,8 +140,9 @@
     const validas = analises.filter((a) => a.tipo && !a._feito);
     $('barraImp').classList.toggle('hidden', !validas.length);
     $('barraImp').style.display = validas.length ? 'flex' : 'none';
-    const oc = validas.reduce((s, a) => s + a.ocorrencias.length, 0), h = validas.reduce((s, a) => s + a.horas.length, 0), ut = validas.reduce((s, a) => s + a.uts.length, 0);
-    $('resumoImp').textContent = `${validas.length} arquivo(s): ${U.n0(oc)} ausências, ${U.n0(h)} dias de horas trabalhadas${ut ? ', ' + ut + ' UTs' : ''}`;
+    const oc = validas.reduce((s, a) => s + a.ocorrencias.length + (a.complementares || []).length, 0), h = validas.reduce((s, a) => s + a.horas.length + (a.horasComplementares || []).length, 0), ut = validas.reduce((s, a) => s + a.uts.length, 0);
+    const at = validas.reduce((s, a) => s + (a.atestados || []).length, 0);
+    $('resumoImp').textContent = `${validas.length} arquivo(s): ${U.n0(oc)} ausências, ${U.n0(h)} dias de horas${at ? ', ' + U.n0(at) + ' atestados' : ''}${ut ? ', ' + ut + ' UTs' : ''}`;
   }
 
   async function gravar() {
@@ -127,7 +152,27 @@
       const prog = a._el.querySelector('.progresso'), barra = prog.querySelector('i'), res = a._el.querySelector('.resultado');
       prog.classList.remove('hidden');
       try {
-        if (a.tipo === 'uts') {
+        if (a.tipo === 'med') {
+          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo: 'atestados_med', linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
+          const soma = { inseridas: 0, atualizadas: 0, sem_alteracao: 0 };
+          for (let i = 0; i < a.atestados.length; i += 300) {
+            const r = await DB.importarAtestados(id, a.atestados.slice(i, i + 300));
+            soma.inseridas += r.inseridas; soma.atualizadas += r.atualizadas; soma.sem_alteracao += r.sem_alteracao;
+            barra.style.width = (Math.min(i + 300, a.atestados.length) / a.atestados.length * 100) + '%';
+          }
+          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">Atestados: <b>${soma.inseridas}</b> incluído(s), <b>${soma.atualizadas}</b> atualizado(s), ${soma.sem_alteracao} sem alteração. Veja em <a href="#atestados">Atestados</a>.</div>`;
+        } else if (a.tipo === 'apdata') {
+          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo: 'apdata_x_sig', linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
+          const total = a.ocorrencias.length + a.complementares.length + a.horasComplementares.length; let feito = 0;
+          const passo = () => { barra.style.width = (feito / total * 100) + '%'; };
+          const s1 = { inseridas: 0, atualizadas: 0, sem_alteracao: 0 }, s2 = { ...s1 }, s3 = { ...s1 };
+          const somar = (t, r) => { t.inseridas += r.inseridas; t.atualizadas += r.atualizadas; t.sem_alteracao += r.sem_alteracao; };
+          for (let i = 0; i < a.ocorrencias.length; i += LOTE_OC) { const l = a.ocorrencias.slice(i, i + LOTE_OC); somar(s1, await DB.importarOcorrencias(id, l)); feito += l.length; passo(); }
+          for (let i = 0; i < a.complementares.length; i += LOTE_OC) { const l = a.complementares.slice(i, i + LOTE_OC); somar(s2, await DB.complementarOcorrencias(id, l)); feito += l.length; passo(); }
+          for (let i = 0; i < a.horasComplementares.length; i += LOTE_H) { const l = a.horasComplementares.slice(i, i + LOTE_H); somar(s3, await DB.complementarHoras(id, l)); feito += l.length; passo(); }
+          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">Atestados e atrasos: <b>${s1.inseridas}</b> incluído(s), <b>${s1.atualizadas}</b> atualizado(s), ${s1.sem_alteracao} sem alteração.
+            Faltas de dia inteiro: <b>${s2.inseridas}</b> nova(s) (${s2.sem_alteracao} já existiam). Base de horas: <b>${s3.inseridas}</b> dia(s) incluído(s) (${s3.sem_alteracao} já existiam).</div>`;
+        } else if (a.tipo === 'uts') {
           const r = await DB.importarUTs(a.uts);
           barra.style.width = '100%';
           res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">UTs: ${r.inseridas} nova(s), ${r.atualizadas} atualizada(s); ${r.novos_vinculos} novo(s) vínculo(s) de acesso.</div>`;
@@ -159,6 +204,7 @@
     atualizarBarra();
     await App.carregarDados();
     cobertura();
+    if (window.Atestados) Atestados.atualizarBadge(true);
     U.toast(erro ? 'Importação concluída com erros. Veja os detalhes.' : 'Importação concluída! O dashboard já está atualizado.', erro);
   }
 

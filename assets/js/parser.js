@@ -79,6 +79,8 @@
       const cols = [];
       for (let c = faixa.s.c; c <= faixa.e.c; c++) cols.push({ c, n: N(texto(celula(ws, r, c))) });
       const tem = (x) => cols.some((k) => k.n === x);
+      if (tem('hrsprevistas') && (tem('hrsmedicas') || tem('hrsinjustificadas')) && tem('id folha')) return { r, cols, tipo: 'apdata' };
+      if (tem('paciente') && tem('cpf') && tem('status') && (tem('numero ut') || tem('nome da ut'))) return { r, cols, tipo: 'med' };
       if (tem('id folha') && (tem('id contratado') || tem('nome'))) return { r, cols, tipo: 'ponto' };
       if (tem('nome ut') && (tem('geop') || tem('coordenador')) && (tem('codigo ut') || tem('coluna1'))) return { r, cols, tipo: 'uts' };
     }
@@ -165,11 +167,106 @@
     }
   }
 
+  // ------------------------------------------------ APDATA x SIG
+  // Uma linha por colaborador/dia: Hrsprevistas, Hrsmédicas, Hrsabonadas, Hrsinjustificadas
+  //  • horas médicas         → "Atestado médico" (atualiza o registro do dia)
+  //  • injustificadas < dia  → "Atraso" (atrasos e saídas antecipadas)
+  //  • injustificadas = dia  → "Falta injustificada" (só entra se o dia ainda não tiver registro)
+  //  • previstas − ausências → base de horas do índice (só entra se o dia ainda não tiver base)
+  function lerApdata(ws, faixa, cab, res) {
+    const achar = (...n) => { for (const x of n) { const k = cab.cols.find((y) => y.n === x); if (k) return k.c; } return null; };
+    const c = { f: achar('id folha'), fn: achar('folha'), p: achar('id contratado'), nome: achar('nome'), d: achar('data/hora', 'data'),
+      prev: achar('hrsprevistas'), med: achar('hrsmedicas'), abo: achar('hrsabonadas'), inj: achar('hrsinjustificadas') };
+    const num = (col, r) => (col === null ? 0 : Math.round(valorHoras(celula(ws, r, col)) * 100) / 100);
+    const st = res.apdata = { previstas: 0, medicas: 0, abonadas: 0, injustificadas: 0, faltasDia: 0, atrasos: 0, diasAtestado: 0 };
+    for (let r = cab.r + 1; r <= faixa.e.r; r++) {
+      const idFolha = inteiro(celula(ws, r, c.f)), idContr = inteiro(celula(ws, r, c.p)), data = valorData(celula(ws, r, c.d));
+      if (!idFolha || !idContr || !data) { if (idFolha) res.linhasInvalidas++; continue; }
+      res.linhasLidas++;
+      const folha = c.fn !== null ? texto(celula(ws, r, c.fn)) : null, nome = c.nome !== null ? texto(celula(ws, r, c.nome)) : null;
+      const prev = num(c.prev, r), med = num(c.med, r), abo = num(c.abo, r), inj = num(c.inj, r);
+      st.previstas += prev; st.medicas += med; st.abonadas += abo; st.injustificadas += inj;
+      if (!res.periodo.ini || data < res.periodo.ini) res.periodo.ini = data;
+      if (!res.periodo.fim || data > res.periodo.fim) res.periodo.fim = data;
+      const base = { id_folha: idFolha, folha, id_contratado: idContr, nome, data };
+      if (med > 0) {
+        st.diasAtestado++;
+        res._mapa[`${idFolha}|${idContr}|${data}|DIA`] = { ...base, chave: `${idFolha}|${idContr}|${data}|DIA`, categoria: 'Atestado médico', evento: 'Horas médicas (APDATA x SIG)', justificativa: null, horas: med };
+      }
+      if (inj > 0) {
+        if (prev > 0 && inj >= prev - 0.05 && med === 0) {
+          st.faltasDia++;
+          res.complementares.push({ ...base, chave: `${idFolha}|${idContr}|${data}|DIA`, categoria: 'Falta injustificada', evento: 'Horas injustificadas – dia inteiro (APDATA x SIG)', horas: inj });
+        } else {
+          st.atrasos++;
+          res._mapa[`${idFolha}|${idContr}|${data}|ATRASO`] = { ...base, chave: `${idFolha}|${idContr}|${data}|ATRASO`, categoria: 'Atraso', evento: 'Horas injustificadas – atraso/saída (APDATA x SIG)', justificativa: null, horas: inj };
+        }
+      }
+      if (prev > 0) {
+        const trab = Math.max(0, Math.round((prev - med - inj - abo) * 100) / 100);
+        res.horasComplementares.push({ ...base, horas_trabalhadas: trab, horas_efetivas: trab });
+      }
+    }
+  }
+
+  // ------------------------------------------------ Manserv Med (atestados digitais)
+  const PRIORIDADE_STATUS = (s) => {
+    const n = U.norm(s);
+    if (n.includes('abonado') && !n.includes('nao abonado')) return 0;
+    if (/em processamento|em analise/.test(n)) return 9;
+    return 1;
+  };
+  function lerMed(ws, faixa, cab, res) {
+    const col = (n, ordem = 0) => { const k = cab.cols.filter((y) => y.n === n); return k[ordem] ? k[ordem].c : null; };
+    const v = (n, r, o) => { const c0 = col(n, o); return c0 === null ? null : texto(celula(ws, r, c0)); };
+    const d = (n, r) => { const c0 = col(n); return c0 === null ? null : valorData(celula(ws, r, c0)); };
+    const cid = (x) => { if (!x) return null; const t = String(x).toUpperCase().replace(/\s+/g, '').trim(); return /^[A-Z]\d{2}(\.?\d{1,2})?$/.test(t) ? t : null; };
+    const dias = (x) => { if (x === null || x === undefined || x === '') return null; const n = parseFloat(String(x).replace(',', '.')); return isNaN(n) ? null : n; };
+    const mapa = {};
+    for (let r = cab.r + 1; r <= faixa.e.r; r++) {
+      let cpf = v('cpf', r); const status = v('status', r); if (!cpf || !status) continue;
+      cpf = String(cpf).replace(/\D/g, '').padStart(11, '0');
+      const ut = String((celula(ws, r, col('numero ut')) || {}).v ?? '').replace(/\D/g, '');
+      const idFolha = ut.length >= 6 ? parseInt(ut.slice(-8), 10) : null;
+      if (!idFolha) { res.linhasInvalidas++; continue; }
+      res.linhasLidas++;
+      const envio = d('data de envio', r);
+      const consulta = d('data da consulta', r) || d('data da consulta (ajuste)', r) || d('data da consulta (usuario)', r) || d('data da consulta (leitura automatica)', r);
+      const termino = d('data de termino', r);
+      const medLido = v('medico (leitura automatica)', r), crmLido = v('crm (leitura automatica)', r), cidLido = v('cid (leitura automatica)', r);
+      const verif = (() => { const c0 = col('data da verificacao'); if (c0 === null) return null; const cel = celula(ws, r, c0); if (!cel || cel.v === null || cel.v === '') return null;
+        if (cel.t === 'n') { const p = XLSX.SSF.parse_date_code(cel.v); return `${U.isoData(p.y, p.m, p.d)}T${U.pad(p.H)}:${U.pad(p.M)}:${U.pad(Math.floor(p.S))}-03:00`; }
+        const m = String(cel.v).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}-03:00` : null; })();
+      const reg = {
+        cpf, paciente: v('paciente', r), id_folha: idFolha, nome_ut: v('nome da ut', r), data_envio: envio, data_consulta: consulta, data_termino: termino, status,
+        cid: cid(v('cid (ajuste)', r)) || cid(v('cid (usuario)', r)) || cid(cidLido),
+        medico: v('medico (ajuste)', r) || medLido, crm: v('crm (ajuste)', r) || v('crm (usuario)', r) || crmLido,
+        dias_afastamento: dias(v('dias afastamento (ajuste)', r)) ?? dias(v('dias afastamento (usuario)', r)) ?? dias(v('dias afastamento (leitura automatica)', r)),
+        tipo_documento: v('sus (ajuste)', r) || v('sus (usuario)', r) || v('sus (leitura automatica)', r),
+        auditoria: v('auditoria', r), verificado_por: v('usuario que realizou a verificacao', r), data_verificacao: verif, qtd_envios: 1
+      };
+      reg.chave = [cpf, envio, consulta, termino, U.norm(medLido), String(crmLido || '').replace(/\D/g, ''), U.norm(cidLido)].join('|');
+      if (!res.periodo.ini || (envio && envio < res.periodo.ini)) res.periodo.ini = envio;
+      if (!res.periodo.fim || (envio && envio > res.periodo.fim)) res.periodo.fim = envio;
+      const atual = mapa[reg.chave];
+      if (!atual) { mapa[reg.chave] = reg; continue; }
+      // mesmo atestado enviado de novo, com a mesma leitura: soma o envio e fica com o status mais conclusivo
+      res.duplicadas++;
+      atual.qtd_envios++;
+      if (PRIORIDADE_STATUS(reg.status) < PRIORIDADE_STATUS(atual.status) || (reg.data_verificacao && (!atual.data_verificacao || reg.data_verificacao > atual.data_verificacao) && PRIORIDADE_STATUS(reg.status) <= PRIORIDADE_STATUS(atual.status))) {
+        Object.assign(atual, { ...reg, qtd_envios: atual.qtd_envios });
+      }
+    }
+    res.atestados = Object.values(mapa);
+    res.porStatus = {};
+    for (const a of res.atestados) res.porStatus[a.status] = (res.porStatus[a.status] || 0) + 1;
+  }
+
   async function analisar(arquivo) {
     const buf = await arquivo.arrayBuffer();
     const wb = XLSX.read(buf, { type: 'array', cellNF: true, cellDates: false, dense: false });
     const res = { arquivo: arquivo.name, tipo: null, avisos: [], linhasLidas: 0, linhasInvalidas: 0, duplicadas: 0, ignorados: {},
-      periodo: { ini: null, fim: null }, ocorrencias: [], horas: [], uts: [], _mapa: {}, _horas: {} };
+      periodo: { ini: null, fim: null }, ocorrencias: [], horas: [], uts: [], atestados: [], complementares: [], horasComplementares: [], _mapa: {}, _horas: {} };
     for (const aba of wb.SheetNames) {
       const ws = wb.Sheets[aba]; if (!ws || !ws['!ref']) continue;
       const faixa = XLSX.utils.decode_range(ws['!ref']);
@@ -177,16 +274,18 @@
       res._aba = aba;
       if (cab.tipo === 'ponto') { lerPonto(ws, faixa, cab, res); res.tipo = res.tipo || 'ponto'; }
       else if (cab.tipo === 'uts' && !res.uts.length) { lerUTs(ws, faixa, cab, res); res.tipo = res.tipo || 'uts'; }
+      else if (cab.tipo === 'apdata') { lerApdata(ws, faixa, cab, res); res.tipo = res.tipo || 'apdata'; }
+      else if (cab.tipo === 'med') { lerMed(ws, faixa, cab, res); res.tipo = res.tipo || 'med'; }
     }
     res.ocorrencias = Object.values(res._mapa);
     res.horas = Object.values(res._horas).map((h) => ({ ...h, horas_trabalhadas: Math.round(h.horas_trabalhadas * 100) / 100, horas_efetivas: Math.round(h.horas_efetivas * 100) / 100 }));
     delete res._mapa; delete res._horas; delete res._aba;
-    if (!res.tipo) res.avisos.push('Formato não reconhecido. Envie o relatório de ocorrências de ponto (com as colunas Id Folha, Id Contratado, Data e Evento) ou a planilha de Relação de UTs.');
+    if (!res.tipo) res.avisos.push('Formato não reconhecido. Envie o relatório de ocorrências de ponto, o "Absenteísmo APDATA x SIG", o "Manserv Med" ou a planilha de Relação de UTs.');
     // resumo
     res.porCategoria = {};
-    for (const o of res.ocorrencias) { const p = res.porCategoria[o.categoria] || (res.porCategoria[o.categoria] = { n: 0, h: 0 }); p.n++; p.h += o.horas; }
-    res.qtdUTs = new Set([...res.ocorrencias, ...res.horas].map((x) => x.id_folha)).size;
-    res.qtdColab = new Set([...res.ocorrencias, ...res.horas].map((x) => x.id_contratado)).size;
+    for (const o of [...res.ocorrencias, ...res.complementares]) { const p = res.porCategoria[o.categoria] || (res.porCategoria[o.categoria] = { n: 0, h: 0 }); p.n++; p.h += o.horas; }
+    res.qtdUTs = new Set([...res.ocorrencias, ...res.horas, ...res.horasComplementares, ...res.atestados].map((x) => x.id_folha)).size;
+    res.qtdColab = new Set([...res.ocorrencias, ...res.horas, ...res.horasComplementares].map((x) => x.id_contratado)).size;
     return res;
   }
 

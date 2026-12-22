@@ -108,7 +108,7 @@
           : 'meta ' + U.n1(APP_CONFIG.META_ABSENTEISMO) + '%' + (A.semBase.length ? ' · sem ' + A.semBase.map(U.rotuloCompLongo).join(', ') : '')),
       kpi(U.grande(h('Falta injustificada')), 'Horas de falta injustificada', (A.porCat['Falta injustificada'] ? A.porCat['Falta injustificada'].n : 0) + ' ocorrências'),
       kpi(U.grande(h('Atestado médico')), 'Horas de atestado médico', (A.porCat['Atestado médico'] ? A.porCat['Atestado médico'].n : 0) + ' ocorrências'),
-      kpi(U.grande(h('Atraso') + h('Saída antecipada')), 'Horas de atrasos e saídas', ((A.porCat['Atraso'] || { n: 0 }).n + (A.porCat['Saída antecipada'] || { n: 0 }).n) + ' ocorrências'),
+      kpi(U.grande(h('Atraso') + h('Saída antecipada')), 'Horas injustificadas (atrasos e saídas)', ((A.porCat['Atraso'] || { n: 0 }).n + (A.porCat['Saída antecipada'] || { n: 0 }).n) + ' ocorrências'),
       kpi(U.n0(A.uts.size), 'UTs com ausência', 'de ' + new Set([...App.oc.map((o) => o.id_folha), ...App.hb.map((x) => x.id_folha)]).size + ' UTs')
     ].join('');
 

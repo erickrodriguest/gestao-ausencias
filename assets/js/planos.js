@@ -488,5 +488,5 @@
     const f = fundo.querySelector('textarea,input,select'); if (f) f.focus();
   }
 
-  window.Planos = { render, atualizarBadge, MODELOS };
+  window.Planos = { render, atualizarBadge, MODELOS, dialogo };
 })();

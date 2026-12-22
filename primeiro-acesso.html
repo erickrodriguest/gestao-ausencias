@@ -4,46 +4,56 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#232323">
 <title>Primeiro acesso · Gestão de Ausências · Manserv</title>
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/style.css?v=4">
 </head>
-<body data-pagina="primeiro">
+<body data-pagina="primeiro" class="pg-auth">
 <main class="auth">
   <section class="auth-capa" aria-hidden="true">
-    <img class="logo" src="assets/img/manserv-branco.svg" alt="">
-    <div>
+    <svg class="auth-traços" viewBox="0 0 600 800" preserveAspectRatio="xMaxYMid slice"><g fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(372 60)">
+      <path d="M-60 900 L150 330 Q168 288 196 318 L196 960" stroke="#ff460a" stroke-width="22" opacity=".9"/>
+      <path d="M70 960 L280 390 Q298 348 326 378 L326 960" stroke="#ff460a" stroke-width="22" opacity=".35"/>
+      <path d="M200 1000 L410 450 Q428 408 456 438 L456 1000" stroke="#ffffff" stroke-width="22" opacity=".07"/></g></svg>
+    <div class="auth-capa-topo"><img class="logo" src="assets/img/manserv-branco.svg" alt=""></div>
+    <div class="auth-capa-meio">
       <div class="barra"></div>
       <div class="segmento">Facilities · Gestão de Pessoas</div>
-      <h1 style="margin-top:28px">Gestão de<br>Ausências</h1>
-      <p>Acompanhamento de faltas, atestados, atrasos e saídas por Unidade de Trabalho, com sugestões de ação baseadas na legislação trabalhista.</p>
+      <h1>Gestão de<br>Ausências</h1>
+      <p>Absenteísmo, atestados e planos de ação das suas Unidades de Trabalho em um só lugar, com orientação baseada na legislação trabalhista.</p>
+      <ul class="recursos">
+        <li><svg viewBox="0 0 24 24"><path d="M3 21h18M5 17V10M10 17V5M15 17v-8M20 17v-4"/></svg><span><b>Dashboard de absenteísmo</b>por UT, colaborador e competência</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg><span><b>Atestados e afastamentos</b>prazo de 48h, CID e alertas de INSS</span></li>
+        <li><svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8.5 13l2.5 2.5 5-5"/></svg><span><b>Planos de ação</b>com urgência, prazo e acompanhamento</span></li>
+      </ul>
     </div>
-    <div style="font-size:11px;color:#bdbdbd">Circulação exclusivamente interna.</div>
-    <svg class="linha-marca" viewBox="0 0 420 520"><path d="M30 520 L250 60 Q270 20 300 40 L300 520" fill="none" stroke="#ff460a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="auth-capa-rodape">Circulação exclusivamente interna · Manserv</div>
   </section>
   <section class="auth-form">
     <div class="cartao-auth">
-      <img class="logo" src="assets/img/manserv-escuro.svg" alt="Manserv">
+      <img class="logo logo-movel" src="assets/img/manserv-escuro.svg" alt="Manserv">
       <div id="selo-demo" class="selo-demo hidden">MODO DEMONSTRAÇÃO</div>
+      <a class="voltar" href="index.html">← Voltar para o login</a>
       <h2>Primeiro acesso</h2>
-      <p class="sub">Cadastre sua senha. O acesso é liberado somente para os e-mails autorizados pela administração.</p>
+      <p class="sub">Cadastre sua senha. O acesso é liberado apenas para os e-mails autorizados pela administração.</p>
       <div id="msg" class="hidden" role="alert"></div>
       <form id="form" novalidate>
-        <div class="campo"><label for="email">E-mail corporativo</label><input id="email" type="email" autocomplete="username" placeholder="nome.sobrenome@manserv.com.br" required></div>
-        <div class="campo"><label for="senha">Crie uma senha</label><input id="senha" type="password" autocomplete="new-password" required><span class="dica">Mínimo de 8 caracteres, com letras e números.</span></div>
-        <div class="campo"><label for="senha2">Confirme a senha</label><input id="senha2" type="password" autocomplete="new-password" required></div>
-        <button class="btn btn-primario btn-bloco" type="submit">Cadastrar senha</button>
+        <div class="campo"><label for="email">E-mail corporativo</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg><input id="email" type="email" autocomplete="username" inputmode="email" placeholder="nome.sobrenome@manserv.com.br" required></div></div>
+        <div class="campo"><label for="senha">Crie uma senha</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5zM12 14v3"/></svg><input id="senha" type="password" autocomplete="new-password" required></div></div>
+        <div class="campo"><label for="senha2">Confirme a senha</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5zM12 14v3"/></svg><input id="senha2" type="password" autocomplete="new-password" required></div><div class="caps hidden" id="caps">Caps Lock está ativado</div><ul class="regras-senha" id="regras" aria-live="polite"><li data-r="tam">Mínimo de 8 caracteres</li><li data-r="letra">Pelo menos uma letra</li><li data-r="num">Pelo menos um número</li><li data-r="igual">As duas senhas iguais</li></ul></div>
+        <button class="btn btn-primario btn-bloco btn-grande" type="submit">Cadastrar senha</button>
       </form>
-      <div class="links-auth"><a href="index.html">Voltar para o login</a><a href="esqueci-senha.html">Esqueci a senha</a></div>
-      <div class="rodape-auth">Apenas circulação interna · Manserv</div>
+      <div class="links-auth"><span></span><a href="esqueci-senha.html">Já tenho cadastro e esqueci a senha</a></div>
+      <div class="rodape-auth"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5z"/></svg> Acesso restrito a e-mails autorizados</div>
     </div>
   </section>
 </main>
 <script src="assets/js/config.js"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/js/seed.js"></script>
-<script src="assets/js/util.js"></script>
-<script src="assets/js/db.js"></script>
-<script src="assets/js/auth.js"></script>
+<script src="assets/js/seed.js?v=4"></script>
+<script src="assets/js/util.js?v=4"></script>
+<script src="assets/js/db.js?v=4"></script>
+<script src="assets/js/auth.js?v=4"></script>
 </body>
 </html>

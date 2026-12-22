@@ -125,6 +125,12 @@
       async alterarStatusPlano(id, status, comentario) { return ok(await sb.rpc('alterar_status_plano', { p_plano: id, p_status: status, p_comentario: comentario || null })); },
       async comentarPlano(id, texto) { return ok(await sb.rpc('comentar_plano', { p_plano: id, p_texto: texto })); },
       async registrarNotificacao(id, para, meio) { return ok(await sb.rpc('registrar_notificacao', { p_plano: id, p_para: para, p_meio: meio })); },
+      async complementarOcorrencias(id, linhas) { return ok(await sb.rpc('complementar_ocorrencias', { p_importacao: id, p_linhas: linhas })); },
+      async complementarHoras(id, linhas) { return ok(await sb.rpc('complementar_horas', { p_importacao: id, p_linhas: linhas })); },
+      async importarAtestados(id, linhas) { return ok(await sb.rpc('importar_atestados', { p_importacao: id, p_linhas: linhas })); },
+      async atestados() { return todas('atestados_med', 'chave,cpf,paciente,id_folha,nome_ut,data_envio,data_consulta,data_termino,status,cid,medico,crm,dias_afastamento,tipo_documento,auditoria,verificado_por,data_verificacao,qtd_envios,atualizado_em', 'chave'); },
+      async tratativas() { return todas('atestado_tratativas', '*', 'id'); },
+      async registrarTratativa(tipo, referencia, id_folha, protocolo, texto) { return ok(await sb.rpc('registrar_tratativa', { p_tipo: tipo, p_referencia: referencia, p_folha: id_folha, p_protocolo: protocolo || null, p_texto: texto || null })); },
       async notificar(plano_id, tipo, mensagem) {
         const { data, error } = await sb.functions.invoke('notificar', { body: { plano_id, tipo, mensagem: mensagem || null } });
         if (error || !data || !data.enviado) throw new Error((data && data.erro) || (error && error.message) || 'Envio automático indisponível');
@@ -378,7 +384,43 @@
         reg(p, null, 'comentario', texto.trim()); salvar();
       },
       async registrarNotificacao(pid, para, meio) { const p = plano(pid); const d = carregar().usuarios.find((x) => x.email === para); reg(p, null, 'notificacao', `Notificação enviada para ${d ? d.nome : para} (${meio}).`); salvar(); },
-      async notificar() { throw new Error('Envio automático indisponível no modo demonstração'); }
+      async notificar() { throw new Error('Envio automático indisponível no modo demonstração'); },
+      // ---------- atualização 4: APDATA x SIG e Manserv Med
+      async complementarOcorrencias(id, linhas) {
+        exigeAdmin(); const s = carregar(); let ins = 0;
+        for (const r of linhas) { garantirUT(r.id_folha, r.folha); if (s.ocorrencias[r.chave]) continue; s.ocorrencias[r.chave] = { ...r, competencia: U.competencia(r.data), importacao_id: id, versao: 1 }; ins++; }
+        salvar(); return { inseridas: ins, atualizadas: 0, sem_alteracao: linhas.length - ins };
+      },
+      async complementarHoras(id, linhas) {
+        exigeAdmin(); const s = carregar(); let ins = 0;
+        for (const r of linhas) {
+          garantirUT(r.id_folha, r.folha); const k = r.id_folha + '|' + r.id_contratado + '|' + r.data; if (s.horas[k]) continue;
+          s.horas[k] = [r.horas_trabalhadas, r.horas_efetivas]; s.nomes[r.id_contratado] = maisLongo(s.nomes[r.id_contratado], r.nome); s.folhas[r.id_folha] = maisLongo(s.folhas[r.id_folha], r.folha); ins++;
+        }
+        salvar(); return { inseridas: ins, atualizadas: 0, sem_alteracao: linhas.length - ins };
+      },
+      async importarAtestados(id, linhas) {
+        exigeAdmin(); const s = carregar(); s.atestados = s.atestados || {}; let ins = 0, upd = 0, same = 0;
+        for (const r of linhas) {
+          garantirUT(r.id_folha, r.nome_ut);
+          const o = s.atestados[r.chave];
+          if (!o) { s.atestados[r.chave] = { ...r, versao: 1, atualizado_em: new Date().toISOString() }; ins++; }
+          else if (o.status !== r.status || o.cid !== r.cid || o.dias_afastamento !== r.dias_afastamento || o.qtd_envios !== r.qtd_envios) { Object.assign(o, r, { versao: o.versao + 1, atualizado_em: new Date().toISOString() }); upd++; }
+          else same++;
+        }
+        salvar(); return { inseridas: ins, atualizadas: upd, sem_alteracao: same };
+      },
+      async atestados() { const v = visiveis(); return Object.values(carregar().atestados || {}).filter((a) => !v || v.has(a.id_folha)); },
+      async tratativas() { const v = visiveis(); return (carregar().tratativas || []).filter((t) => !v || v.has(t.id_folha)); },
+      async registrarTratativa(tipo, referencia, id_folha, protocolo, texto) {
+        const s = carregar(); const v = visiveis(); const u = eu();
+        if (v && !v.has(Number(id_folha))) throw new Error('Você não tem acesso a esta UT.');
+        if (tipo === 'chamado' && !String(protocolo || '').trim()) throw new Error('Informe o número do chamado.');
+        if (!String(protocolo || '').trim() && !String(texto || '').trim()) throw new Error('Descreva a tratativa.');
+        s.tratativas = s.tratativas || [];
+        const t = { id: s.tratativas.length + 1, tipo, referencia, id_folha: Number(id_folha), protocolo: (protocolo || '').trim() || null, texto: (texto || '').trim() || null, autor_email: u.email, autor_nome: u.nome, criado_em: new Date().toISOString() };
+        s.tratativas.push(t); salvar(); return t.id;
+      }
     };
   }
 

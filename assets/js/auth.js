@@ -7,7 +7,33 @@
   const botao = form.querySelector('button[type=submit]');
   if (DB.modo === 'demo') $('selo-demo').classList.remove('hidden');
 
-  const ocupado = (sim, texto) => { botao.disabled = sim; if (texto) botao.textContent = texto; };
+  const ocupado = (sim, texto) => { botao.disabled = sim; botao.classList.toggle('carregando-btn', !!sim); if (texto) botao.textContent = texto; };
+
+  // ---- melhorias de usabilidade (não alteram a autenticação) ----
+  // mostrar/ocultar senha
+  document.querySelectorAll('input[type=password]').forEach((inp) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'olho'; b.setAttribute('aria-label', 'Mostrar senha'); b.title = 'Mostrar senha';
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    b.onclick = () => { const ver = inp.type === 'password'; inp.type = ver ? 'text' : 'password'; b.classList.toggle('on', ver); b.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha'); b.title = b.getAttribute('aria-label'); inp.focus(); };
+    inp.parentNode.appendChild(b);
+  });
+  // aviso de Caps Lock
+  const caps = $('caps');
+  if (caps) document.querySelectorAll('input[type=password]').forEach((inp) => ['keyup', 'keydown'].forEach((ev) => inp.addEventListener(ev, (e) => { if (e.getModifierState) caps.classList.toggle('hidden', !e.getModifierState('CapsLock')); })));
+  // checklist da senha em tempo real
+  const regras = $('regras');
+  if (regras) {
+    const s1 = $('senha'), s2 = $('senha2');
+    const checar = () => {
+      const v = s1.value, ok = { tam: v.length >= 8, letra: /[A-Za-z]/.test(v), num: /\d/.test(v), igual: !!v && v === s2.value };
+      regras.querySelectorAll('li').forEach((li) => li.classList.toggle('ok', !!ok[li.dataset.r]));
+    };
+    s1.addEventListener('input', checar); s2.addEventListener('input', checar);
+  }
+  // e-mail: completa o domínio ao sair do campo (ex.: "nome.sobrenome" → "nome.sobrenome@manserv.com.br")
+  const em = $('email');
+  if (em) em.addEventListener('blur', () => { const v = em.value.trim(); if (v && !v.includes('@')) em.value = v + '@manserv.com.br'; });
 
   async function login() {
     const params = new URLSearchParams(location.search);

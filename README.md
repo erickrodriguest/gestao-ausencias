@@ -1,7 +1,7 @@
 # Gestão de Ausências · Manserv
 
-> 🆕 **Atualização 2 (filtro por carteira + Plano de Ação):** se o site já está publicado, siga o guia **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)**.
-> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também o arquivo `supabase/03_plano_acao.sql` depois do `02_seed.sql`.
+> 🆕 **Atualizações:** se o site já está publicado, siga os guias **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)** (Plano de Ação), **[ATUALIZACAO-3.md](ATUALIZACAO-3.md)** (correção do índice) e **[ATUALIZACAO-4.md](ATUALIZACAO-4.md)** (Atestados Manserv Med, APDATA x SIG e novo visual).
+> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também `supabase/03_plano_acao.sql` e `supabase/04_atestados.sql`, nessa ordem, depois do `02_seed.sql`.
 
 ## Guia de instalação passo a passo (para quem nunca fez isso)
 
@@ -436,6 +436,7 @@ assets/css/style.css         Visual (Guia de Estilos Manserv)
 supabase/01_schema.sql       Estrutura do banco e regras de segurança
 supabase/02_seed.sql         Usuários autorizados e UTs
 supabase/03_plano_acao.sql   Atualização 2: carteiras e Plano de Ação
+supabase/04_atestados.sql    Atualização 4: atestados (Manserv Med) e APDATA x SIG
 supabase/functions/notificar E-mails automáticos do Plano de Ação (opcional)
 supabase/functions/assistente  Assistente com IA (opcional)
 ```

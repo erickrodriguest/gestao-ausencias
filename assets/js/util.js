@@ -109,6 +109,7 @@
     usu: '<svg viewBox="0 0 24 24"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 3.5a4 4 0 0 1 0 7M22 21v-2a5 5 0 0 0-3.5-4.8"/></svg>',
     hist: '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11"/></svg>',
     duv: '<svg viewBox="0 0 24 24"><path d="M3 4h18v13H8l-5 4zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5M12 14.5v.5"/></svg>',
+    med: '<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg>',
     plano: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2M8.5 13l2.5 2.5 5-5"/></svg>',
     up: '<svg viewBox="0 0 48 48"><path d="M24 32V8M14 18l10-10 10 10M8 30v10h32V30"/></svg>'
   };
