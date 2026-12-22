@@ -87,7 +87,7 @@
       async importarHoras(id, linhas) { return ok(await sb.rpc('importar_horas', { p_importacao: id, p_linhas: linhas })); },
       async importarUTs(linhas) { return ok(await sb.rpc('importar_uts', { p_linhas: linhas })); },
       async salvarUsuario(u, novo) {
-        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos, geop_email: u.geop_email || null };
+        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos || !!u.geop, geop: !!u.geop };
         if (novo) ok(await sb.from('usuarios').insert(reg)); else ok(await sb.from('usuarios').update(reg).eq('email', reg.email));
       },
       async definirAcessoUT(email, id_folha, ativo) {
@@ -125,6 +125,26 @@
       async alterarStatusPlano(id, status, comentario) { return ok(await sb.rpc('alterar_status_plano', { p_plano: id, p_status: status, p_comentario: comentario || null })); },
       async comentarPlano(id, texto) { return ok(await sb.rpc('comentar_plano', { p_plano: id, p_texto: texto })); },
       async registrarNotificacao(id, para, meio) { return ok(await sb.rpc('registrar_notificacao', { p_plano: id, p_para: para, p_meio: meio })); },
+      // ---------- medidas disciplinares (atualização 6)
+      async medidas() {
+        const [n, d, b, r] = await Promise.all([todas('medidas_notificacoes', '*', 'id'), todas('medidas_documentos', '*', 'id'), todas('medidas_biblioteca', '*', 'id'), todas('medidas_registros', '*', 'id')]);
+        return { n, d, b, r };
+      },
+      async gerarMedidas(comp) { return ok(await sb.rpc('gerar_medidas', { p_competencia: comp || null })); },
+      async registrarMedida(id, aplicada, data, medida, dias, obs) { return ok(await sb.rpc('registrar_medida', { p_id: id, p_aplicada: aplicada, p_data: data || null, p_medida: medida || null, p_dias: dias ? +dias : null, p_obs: obs || null })); },
+      async enviarArquivoMedida(n, arquivo) {
+        const limpo = U.norm(arquivo.name).replace(/[^a-z0-9.\-_]+/g, '-').slice(-80);
+        const caminho = `${n.id_folha}/${n.id}/${Date.now()}-${limpo}`;
+        const { error } = await sb.storage.from('medidas').upload(caminho, arquivo, { contentType: arquivo.type || 'application/octet-stream', upsert: false });
+        if (error) throw new Error('Falha ao enviar o arquivo: ' + error.message);
+        return caminho;
+      },
+      async registrarDocumentoMedida(id, caminho, arquivo, leitura, confirmado) { return ok(await sb.rpc('registrar_documento_medida', { p_id: id, p_caminho: caminho, p_nome: arquivo.name, p_tipo: arquivo.type || null, p_tamanho: arquivo.size, p_leitura: leitura, p_confirmado: !!confirmado })); },
+      async urlDocumento(caminho) { const { data, error } = await sb.storage.from('medidas').createSignedUrl(caminho, 600); if (error) throw error; return data.signedUrl; },
+      async confirmarMedidaManual(id, doc, motivo) { return ok(await sb.rpc('confirmar_medida_manual', { p_id: id, p_doc: doc, p_motivo: motivo })); },
+      async comentarMedida(id, texto) { return ok(await sb.rpc('comentar_medida', { p_id: id, p_texto: texto })); },
+      async avisarMedidas() { const { data, error } = await sb.functions.invoke('medidas-avisos', { body: { tipo: 'novas' } }); if (error) throw error; return data; },
+      async lerDocumentoIA(caminho, ctx) { const { data, error } = await sb.functions.invoke('ler-documento', { body: { caminho, ...ctx } }); if (error) throw error; return data; },
       async excluirUsuario(email, motivo) { return ok(await sb.rpc('excluir_usuario', { p_email: email, p_motivo: motivo || null })); },
       async statusContas() { const { data, error } = await sb.rpc('status_contas'); if (error) { console.warn('status_contas indisponível', error); return []; } return data || []; },
       async confirmarEmail(email) { return ok(await sb.rpc('confirmar_email_usuario', { p_email: email })); },
@@ -170,6 +190,15 @@
         }
         st.geopOk = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
       }
+      // atualização 6: GEOP por carteira e planilha de UTs de dez/2026
+      if (!st.v6) {
+        for (const u of st.usuarios) if (u.perfil === 'usuario' && (u.acesso_geral || ['celio.neves@manserv.com.br', 'tarso.lima@manserv.com.br'].includes(u.email)) && !u.geop) { u.geop = true; u.acesso_geral = false; u.gestor_planos = true; }
+        for (const t of st.uts) if ([70599002, 70430003, 70430004, 70430005].includes(t.id_folha) && ['', 'EVALDO PIMENTA'].includes(t.coordenador || '')) t.coordenador = 'HUGO MARTINS';
+        if (!st.uts.find((t) => t.id_folha === 70669003)) st.uts.push({ id_folha: 70669003, codigo_ut: '5070669003', nome: 'FERROPORT-LIMP.PRED-MS-RIO DE JANEIRO', coligada: 'LSI ADMINISTRACAO E SERVICOS S/A', status: 'ATIVA', geop: 'CELIO HOTZ', coordenador: 'JACKSON BARROS', supervisor: 'CAROLINA SOBRAL', administrativo: 'ERICK RODRIGUES' });
+        recalc(st);
+        st.med = st.med || { n: [], d: [], b: [], r: [], arq: {}, seq: { n: 0, d: 0, b: 0, r: 0 } };
+        st.v6 = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
+      }
       // atualização 2: plano de ação
       if (!st.planos) {
         st.planos = []; st.seq = { plano: 0, ativ: 0, reg: 0 };
@@ -207,13 +236,37 @@
     const exigeAdmin = () => { if (!ehAdmin()) throw new Error('Apenas administradores podem realizar alterações.'); };
     const garantirUT = (id, nome) => { const s = carregar(); if (!s.uts.find((t) => t.id_folha === id)) s.uts.push({ id_folha: id, nome: nome || 'UT ' + id, status: 'NÃO MAPEADA' }); };
     const maisLongo = (a, b) => (String(b || '').length > String(a || '').length ? b : a);
-    const gestor = () => { const u = eu(); return !!(u && (u.perfil === 'admin' || u.gestor_planos)); };
+    const gestor = () => { const u = eu(); return !!(u && (u.perfil === 'admin' || u.gestor_planos || u.geop)); };
+    const ehGeop = () => { const u = eu(); return !!(u && u.perfil === 'usuario' && u.geop); };
+    // usuários com vínculo nas UTs da carteira do GEOP
+    const visiveisUsuarios = () => { const v = visiveis(); if (!v) return null; if (!ehGeop()) return new Set([eu().email]); return new Set(carregar().usuario_uts.filter((x) => x.ativo && v.has(x.id_folha)).map((x) => x.email)); };
     const plano = (id) => { const p = carregar().planos.find((x) => x.id === Number(id)); if (!p) throw new Error('Plano não encontrado.'); return p; };
     const ativ = (id) => { for (const p of carregar().planos) { const a = p.atividades.find((x) => x.id === Number(id)); if (a) return { p, a }; } throw new Error('Atividade não encontrada.'); };
     const validarAtiv = (d, u, pz) => {
       if (!String(d || '').trim()) throw new Error('Descreva a atividade.');
       if (!['Baixa', 'Média', 'Alta', 'Crítica'].includes(u)) throw new Error('Urgência inválida: ' + u);
       if (!pz) throw new Error('Informe o prazo da atividade.');
+    };
+    // medidas disciplinares (demo)
+    const MED_ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente'];
+    const maiorSeq = (ds) => { let m = 0, q = 0, ant = null; for (const d of [...ds].sort()) { q = ant && (new Date(d) - new Date(ant)) / 864e5 <= 3 ? q + 1 : 1; m = Math.max(m, q); ant = d; } return m; };
+    const medidaSugerida = (f, ant, seq) => {
+      if (seq >= 10) return { medida: 'Convocação formal de retorno (indício de abandono)', fundamento: `${seq} faltas seguidas. Enviar convocação formal de retorno com comprovante de recebimento. Persistindo a ausência, avaliar com o RH a justa causa por abandono de emprego (CLT, art. 482, "i"; Súmula 32 do TST).` };
+      const n = ant + (f >= 3 ? 2 : f === 2 ? 1 : 0);
+      return { medida: ['Advertência escrita', ant > 0 ? 'Advertência escrita (reincidência)' : 'Advertência escrita (faltas repetidas)', 'Suspensão de 1 dia', 'Suspensão de 3 dias', 'Suspensão de 5 dias'][Math.min(n, 4)],
+        fundamento: `${f} falta(s) injustificada(s) na competência${ant > 0 ? ` e ${ant} medida(s) aplicada(s) nos últimos 12 meses` : ''}. Aplicação gradual e imediata da medida, proporcional à falta e à reincidência; a suspensão não pode passar de 30 dias (CLT, art. 474).${n >= 4 ? ' Reincidência elevada: avaliar com o RH/Jurídico a justa causa por desídia (CLT, art. 482, "e").' : ''}` };
+    };
+    const medReg = (n, tipo, texto) => { const s = carregar(); const u = eu(); s.med.r.push({ id: ++s.med.seq.r, notificacao_id: n.id, id_folha: n.id_folha, tipo, texto, autor_email: u ? u.email : null, autor_nome: u ? u.nome : 'Sistema', criado_em: new Date().toISOString() }); };
+    const medTratar = (id) => {
+      const s = carregar(); const n = s.med.n.find((x) => x.id === +id); if (!n) throw new Error('Notificação não encontrada.');
+      const v = visiveis(); if (!(ehAdmin() || ((!v || v.has(n.id_folha)) && !ehGeop()))) throw new Error('Somente o coordenador da UT (ou um administrador) registra a medida.');
+      if (['Concluída', 'Não aplicada'].includes(n.status)) throw new Error('Esta notificação já foi finalizada.');
+      return n;
+    };
+    const medBib = (n, d, origem) => {
+      const s = carregar(); if (s.med.b.find((b) => b.notificacao_id === n.id)) return;
+      s.med.b.push({ id: ++s.med.seq.b, id_contratado: n.id_contratado, nome: n.nome, id_folha: n.id_folha, folha: n.folha, notificacao_id: n.id, documento_id: d.id, medida: n.medida_aplicada, dias_suspensao: n.dias_suspensao, data_aplicacao: n.data_aplicacao, competencia: n.competencia, qtd_faltas: n.qtd_faltas, caminho: d.caminho, origem, registrado_por: eu().email, registrado_em: new Date().toISOString() });
+      n.status = 'Concluída'; n.concluido_em = new Date().toISOString();
     };
     const reg = (p, aid, tipo, texto) => { const s = carregar(); const u = eu(); const agora = new Date().toISOString(); p.registros.push({ id: ++s.seq.reg, plano_id: p.id, atividade_id: aid, autor_email: u.email, autor_nome: u.nome, tipo, texto, criado_em: agora }); p.atualizado_em = agora; };
 
@@ -250,7 +303,7 @@
         s.contas[email] = { hash: await U.sha256(email + '|' + senha), criado: new Date().toISOString() };
         salvar(); sessionStorage.removeItem('gam_demo_recuperacao');
       },
-      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos || u.perfil === 'admin', geop_email: u.geop_email || null } : null; },
+      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos || u.perfil === 'admin' || !!u.geop, geop: !!u.geop } : null; },
       async ocorrencias() {
         const v = visiveis(); const s = carregar();
         return Object.values(s.ocorrencias).filter((o) => !v || v.has(o.id_folha));
@@ -319,7 +372,7 @@
         exigeAdmin(); const s = carregar(); const email = u.email.toLowerCase();
         const atual = s.usuarios.find((x) => x.email === email);
         if (novo && atual) throw new Error('Este e-mail já está cadastrado.');
-        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos, geop_email: u.geop_email || null };
+        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos || !!u.geop, geop: !!u.geop };
         if (atual) Object.assign(atual, reg); else s.usuarios.push(reg);
         salvar();
       },
@@ -335,14 +388,16 @@
       async perguntarIA() { throw new Error('IA indisponível no modo demonstração'); },
       // ---------- carteiras e plano de ação (mesmas regras do banco)
       async carteiras() {
-        if (!geral()) throw new Error('Sem permissão.');
-        const s = carregar();
-        return s.usuarios.filter((u) => u.perfil === 'usuario' && u.ativo).sort((a, b) => a.nome.localeCompare(b.nome))
-          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos, aliases: u.aliases || [], geop_email: u.geop_email || null, folhas: s.usuario_uts.filter((v) => v.email === u.email && v.ativo).map((v) => v.id_folha) }));
+        if (!geral() && !ehGeop()) throw new Error('Sem permissão.');
+        const s = carregar(); const v = visiveis(); const vu = visiveisUsuarios();
+        return s.usuarios.filter((u) => u.perfil === 'usuario' && u.ativo && (!vu || vu.has(u.email))).sort((a, b) => a.nome.localeCompare(b.nome))
+          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, geop: !!u.geop, ativo: u.ativo, gestor_planos: !!u.gestor_planos, aliases: u.aliases || [],
+            folhas: s.usuario_uts.filter((x) => x.email === u.email && x.ativo && (!v || v.has(x.id_folha))).map((x) => x.id_folha) }));
       },
       async planos() {
         const u = eu(); const s = carregar();
-        return JSON.parse(JSON.stringify(s.planos.filter((p) => ehAdmin() || gestor() || p.responsavel_email === u.email))).reverse();
+        const vu = visiveisUsuarios();
+        return JSON.parse(JSON.stringify(s.planos.filter((p) => geral() || p.responsavel_email === u.email || p.criado_por === u.email || (gestor() && vu && vu.has(p.responsavel_email))))).reverse();
       },
       async criarPlano(p) {
         const s = carregar(); if (!gestor()) throw new Error('Apenas administradores e GEOPs podem criar planos de ação.');
@@ -350,6 +405,7 @@
         const ru = s.usuarios.find((x) => x.email === resp && x.ativo && x.perfil === 'usuario');
         if (!ru) throw new Error('Responsável inválido: o plano deve ser designado a um usuário ativo que não seja administrador.');
         if (resp === eu().email) throw new Error('Escolha outro responsável para o plano.');
+        { const vu = visiveisUsuarios(); if (vu && !vu.has(resp)) throw new Error('O responsável precisa ser coordenador de uma UT da sua carteira.'); }
         if (!String(p.titulo || '').trim()) throw new Error('Informe o título do plano.');
         if (!(p.atividades || []).length) throw new Error('Inclua pelo menos uma atividade.');
         p.atividades.forEach((a) => validarAtiv(a.descricao, a.urgencia, a.prazo));
@@ -444,6 +500,95 @@
       },
       async statusContas() { exigeAdmin(); const s = carregar(); return s.usuarios.map((u) => ({ email: u.email, cadastrado: !!s.contas[u.email], confirmado: !!s.contas[u.email], ultimo_acesso: null })); },
       async confirmarEmail() { return true; },
+      // ---------- medidas disciplinares (mesmas regras do banco)
+      async medidas() {
+        const s = carregar(); const v = visiveis(); const M = s.med; const ve = (x) => !v || v.has(x.id_folha);
+        return JSON.parse(JSON.stringify({ n: M.n.filter(ve), d: M.d.filter(ve), b: M.b.filter(ve), r: M.r.filter(ve) }));
+      },
+      async gerarMedidas(comp) {
+        exigeAdmin(); const s = carregar(); const M = s.med; const grupos = {};
+        for (const o of Object.values(s.ocorrencias)) {
+          if (o.categoria !== 'Falta injustificada' || (comp && o.competencia !== comp)) continue;
+          (grupos[o.id_contratado + '|' + o.competencia] = grupos[o.id_contratado + '|' + o.competencia] || []).push(o);
+        }
+        let novas = 0, atual = 0;
+        for (const lista of Object.values(grupos)) {
+          lista.sort((a, b) => (a.data < b.data ? 1 : -1));
+          const idc = lista[0].id_contratado, cp = lista[0].competencia, id_folha = lista[0].id_folha, folha = lista[0].folha;
+          const nome = lista.reduce((m, o) => (String(o.nome || '').length > String(m || '').length ? o.nome : m), '');
+          const exist = M.n.filter((n) => n.id_contratado === idc && n.competencia === cp);
+          const cob = new Set(exist.flatMap((n) => n.datas));
+          const nov = [...new Set(lista.map((o) => o.data))].filter((d) => !cob.has(d)).sort();
+          if (!nov.length) continue;
+          const lim = (+cp.slice(0, 4) - 1) + cp.slice(4);
+          const ant = M.b.filter((b) => b.id_contratado === idc && b.data_aplicacao >= lim && !/^Convoca/i.test(b.medida)).length;
+          const resp = [...new Set(s.usuario_uts.filter((x) => x.id_folha === id_folha && x.ativo).map((x) => x.email))]
+            .filter((e) => { const u = s.usuarios.find((y) => y.email === e); return u && u.ativo && u.perfil === 'usuario' && !u.geop && !u.acesso_geral; });
+          const horasDe = (ds) => lista.filter((o) => ds.includes(o.data)).reduce((t, o) => t + (+o.horas || 0), 0);
+          const aberta = exist.filter((n) => MED_ABERTOS.includes(n.status)).sort((a, b) => b.lote - a.lote)[0];
+          if (aberta) {
+            const ds = [...aberta.datas, ...nov].sort(); const sg = medidaSugerida(ds.length, aberta.anteriores, maiorSeq(ds));
+            Object.assign(aberta, { datas: ds, qtd_faltas: ds.length, horas: horasDe(ds), medida_sugerida: sg.medida, fundamento: sg.fundamento, responsaveis: resp.length ? resp : aberta.responsaveis, atualizado_em: new Date().toISOString() });
+            medReg(aberta, 'atualizacao', `${nov.length} falta(s) nova(s) incluída(s) após importação.`); atual++;
+          } else {
+            const sg = medidaSugerida(nov.length, ant, maiorSeq(nov)); const agora = new Date();
+            const n = { id: ++M.seq.n, id_contratado: idc, nome, id_folha, folha, competencia: cp, lote: exist.reduce((m, x) => Math.max(m, x.lote), 0) + 1, datas: nov, qtd_faltas: nov.length, horas: horasDe(nov), anteriores: ant,
+              medida_sugerida: sg.medida, fundamento: sg.fundamento, responsaveis: resp, status: 'Aberta', prazo: new Date(agora.getTime() + 7 * 864e5).toISOString().slice(0, 10), criado_em: agora.toISOString(), atualizado_em: agora.toISOString() };
+            M.n.push(n); medReg(n, 'criacao', `Notificação gerada: ${nov.length} falta(s) injustificada(s). Medida sugerida: ${sg.medida}.`); novas++;
+          }
+        }
+        for (const n of M.n) if (MED_ABERTOS.includes(n.status) && !(n.responsaveis || []).length) {
+          n.responsaveis = [...new Set(s.usuario_uts.filter((x) => x.id_folha === n.id_folha && x.ativo).map((x) => x.email))]
+            .filter((e) => { const u = s.usuarios.find((y) => y.email === e); return u && u.ativo && u.perfil === 'usuario' && !u.geop && !u.acesso_geral; });
+        }
+        salvar(); return { novas, atualizadas: atual };
+      },
+      async registrarMedida(id, aplicada, data, medida, dias, obs) {
+        const n = medTratar(id);
+        if (aplicada) {
+          if (!data) throw new Error('Informe a data em que a medida foi aplicada.');
+          if (data > new Date().toISOString().slice(0, 10)) throw new Error('A data de aplicação não pode ser futura.');
+          if (!String(medida || '').trim()) throw new Error('Informe qual medida foi aplicada.');
+          if (/^Suspens/i.test(medida) && !(+dias >= 1 && +dias <= 30)) throw new Error('Informe os dias de suspensão (1 a 30, CLT art. 474).');
+          Object.assign(n, { aplicada: true, data_aplicacao: data, medida_aplicada: medida.trim(), dias_suspensao: /^Suspens/i.test(medida) ? +dias : null, observacao: obs || null, status: 'Aguardando documento', atualizado_em: new Date().toISOString() });
+          medReg(n, 'aplicada', `Medida informada: ${medida} em ${U.dataBR(data)}. Aguardando o documento assinado.`);
+        } else {
+          if (String(obs || '').trim().length < 10) throw new Error('Explique por que a medida não foi aplicada (ex.: falta abonada depois, colaborador desligado).');
+          Object.assign(n, { aplicada: false, observacao: obs.trim(), status: 'Não aplicada', concluido_em: new Date().toISOString(), atualizado_em: new Date().toISOString() });
+          medReg(n, 'nao_aplicada', 'Medida não aplicada: ' + obs.trim());
+        }
+        salvar(); return n.status;
+      },
+      async enviarArquivoMedida(n, arquivo) {
+        const s = carregar(); medTratar(n.id);
+        const caminho = `${n.id_folha}/${n.id}/${Date.now()}-${U.norm(arquivo.name).replace(/[^a-z0-9.\-_]+/g, '-')}`;
+        if (arquivo.size <= 1.5e6) s.med.arq[caminho] = await new Promise((ok2) => { const r = new FileReader(); r.onload = () => ok2(r.result); r.readAsDataURL(arquivo); });
+        salvar(); return caminho;
+      },
+      async registrarDocumentoMedida(id, caminho, arquivo, leitura, confirmado) {
+        const s = carregar(); const n = medTratar(id); const M = s.med;
+        if (!['Aguardando documento', 'Documento divergente'].includes(n.status)) throw new Error('Informe primeiro que a medida foi aplicada e a data.');
+        const d = { id: ++M.seq.d, notificacao_id: n.id, id_folha: n.id_folha, caminho, nome_arquivo: arquivo.name, tipo: arquivo.type, tamanho: arquivo.size, leitura, confirmado: !!confirmado, enviado_por: eu().email, enviado_em: new Date().toISOString() };
+        M.d.push(d);
+        if (confirmado) { medReg(n, 'documento', `Documento "${arquivo.name}" lido e confirmado. Registro incluído na biblioteca do colaborador.`); medBib(n, d, 'leitura automática'); }
+        else { n.status = 'Documento divergente'; medReg(n, 'documento', `Documento "${arquivo.name}" não confirmou a medida: ${(leitura && leitura.resumo) || ''}`); }
+        salvar(); return n.status;
+      },
+      async urlDocumento(caminho) { const u = carregar().med.arq[caminho]; if (!u) throw new Error('No modo demonstração só ficam guardados arquivos de até 1,5 MB.'); return u; },
+      async confirmarMedidaManual(id, doc, motivo) {
+        exigeAdmin(); const s = carregar(); const n = s.med.n.find((x) => x.id === +id); const d = s.med.d.find((x) => x.id === +doc && x.notificacao_id === +id);
+        if (String(motivo || '').trim().length < 10) throw new Error('Descreva o que foi conferido no documento.');
+        if (!n || !d || n.status !== 'Documento divergente') throw new Error('Só é possível confirmar notificações com documento divergente.');
+        d.confirmado = true; medReg(n, 'conferencia', 'Documento conferido e confirmado pela administração: ' + motivo.trim()); medBib(n, d, 'conferência manual'); salvar(); return 'Concluída';
+      },
+      async comentarMedida(id, texto) {
+        const s = carregar(); const n = s.med.n.find((x) => x.id === +id); const v = visiveis();
+        if (!n || (v && !v.has(n.id_folha))) throw new Error('Sem acesso a esta notificação.');
+        if (!String(texto || '').trim()) throw new Error('Escreva o comentário.');
+        medReg(n, 'comentario', texto.trim()); salvar();
+      },
+      async avisarMedidas() { throw new Error('O envio de e-mails não funciona no modo demonstração.'); },
+      async lerDocumentoIA() { throw new Error('Leitura por IA indisponível no modo demonstração.'); },
       async registrarTratativa(tipo, referencia, id_folha, protocolo, texto) {
         const s = carregar(); const v = visiveis(); const u = eu();
         if (v && !v.has(Number(id_folha))) throw new Error('Você não tem acesso a esta UT.');

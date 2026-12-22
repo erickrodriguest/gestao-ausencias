@@ -199,7 +199,7 @@
         ${pendPrazo && pendAfast ? ' · ' : ''}
         ${pendAfast ? `<a href="#" data-ir="monitoramento"><b>${pendAfast}</b> colaborador(es) com afastamento que exige encaminhamento ao INSS</a>` : ''}</div>` : ''}
       <section class="filtros-planos card filtros-atest">
-        ${App.podeCarteira() && App.listaGeops().length ? `<label>GEOP<select id="aGeop"><option value="">Todos</option>${App.listaGeops().map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)}</option>`).join('')}</select></label>` : ''}
+        ${App.podeCarteira() && !App.ehGeop() && App.listaGeops().length ? `<label>GEOP<select id="aGeop"><option value="">Todos</option>${App.listaGeops().map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)}</option>`).join('')}</select></label>` : ''}
         ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="aCart"><option value="">Todas</option>${coords.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
         <div class="ms-rotulo"><span>UTs</span><div id="aUT" class="claro"></div></div>
         <label>Período (data de envio)<select id="aPer"><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="todos">Todo o período</option></select></label>

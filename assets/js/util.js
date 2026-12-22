@@ -103,6 +103,7 @@
   U.corCat = (c) => (U.CATEGORIAS.find((x) => x.id === c) || { cor: '#9e708b' }).cor;
 
   U.SVG = {
+    medida: '<svg viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5.5H5V21h14V5.5h-2M8.5 13l2.5 2.5 5-5"/></svg>',
     dash: '<svg viewBox="0 0 24 24"><path d="M3 21h18M5 17V10M10 17V5M15 17v-8M20 17v-4"/></svg>',
     sug: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>',
     imp: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></svg>',

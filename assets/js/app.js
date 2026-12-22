@@ -8,15 +8,16 @@
     f: { geop: '', cart: '', comp: '', ut: [], colab: '', cat: '' },
     ehAdmin() { return this.perfil && this.perfil.perfil === 'admin'; },
     // filtros GEOP e carteira: administradores e GEOPs (Célio e Tarso)
-    podeCarteira() { return this.perfil && (this.perfil.perfil === 'admin' || this.perfil.acesso_geral); },
-    ehGeop() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.acesso_geral; },
+    podeCarteira() { return this.perfil && (this.perfil.perfil === 'admin' || this.perfil.acesso_geral || !!this.perfil.geop); },
+    ehGeop() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.geop; },
     // quem cria planos de ação: administradores e GEOPs
     ehGestor() { return this.perfil && (this.perfil.perfil === 'admin' || !!this.perfil.gestor_planos); }
   };
   window.App = App;
 
   const ROTAS = {
-    dashboard: { titulo: 'Gestão de Ausências - Visão Geral', icone: 'dash', rotulo: 'Dashboard', filtros: true, render: () => Dashboard.render() },
+    medidas: { titulo: 'Medidas Disciplinares', icone: 'medida', rotulo: 'Medidas disciplinares', render: () => Medidas.render() },
+    dashboard: { titulo: 'Dashboard de Ausências', icone: 'dash', rotulo: 'Dashboard de ausências', filtros: true, render: () => Dashboard.render() },
     sugestoes: { titulo: 'Sugestões de Ação e Dúvidas', icone: 'sug', rotulo: 'Sugestões e dúvidas', filtros: true, render: () => Sugestoes.render() },
     planos: { titulo: 'Plano de Ação', icone: 'plano', rotulo: 'Plano de Ação', render: () => Planos.render() },
     atestados: { titulo: 'Atestados Médicos · Manserv Med', icone: 'med', rotulo: 'Atestados', render: () => Atestados.render() },
@@ -49,36 +50,21 @@
 
   // ------------------------------------------------------------ filtros
   // GEOPs: usuários de acesso geral (Célio e Tarso). Carteiras: coordenadores.
-  App.listaGeops = () => App.carteiras.filter((c) => c.acesso_geral && c.perfil === 'usuario');
-  App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.gestor_planos);
-  // UTs cujo GEOP (na planilha de UTs) é este usuário
-  App.utsGeopPlanilha = (email) => {
-    const g = App.carteiras.find((c) => c.email === email); if (!g) return new Set();
-    const al = (g.aliases || []).map((x) => String(x).toUpperCase().trim());
-    return new Set(App.uts.filter((t) => al.includes(String(t.geop || '').toUpperCase().trim())).map((t) => Number(t.id_folha)));
+  App.listaGeops = () => App.carteiras.filter((c) => c.geop);
+  App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.geop);
+  // Carteira do GEOP = UTs vinculadas a ele (as UTs em que aparece na coluna GEOP da planilha)
+  App.folhasDoGeop = (email) => { const g = App.carteiras.find((c) => c.email === email); return new Set((g ? g.folhas : []).map(Number)); };
+  // Coordenadores do GEOP = quem tem ao menos uma UT dessa carteira (um coordenador pode estar em dois GEOPs);
+  // as UTs mostradas são só as que pertencem à carteira do GEOP
+  App.coordsDoGeop = (email) => {
+    if (!email) return App.listaCarteiras();
+    const fg = App.folhasDoGeop(email);
+    return App.listaCarteiras().map((c) => ({ ...c, folhas: c.folhas.filter((f) => fg.has(Number(f))) })).filter((c) => c.folhas.length);
   };
-  // GEOP de cada coordenador: o escolhido no cadastro ou, se vazio, o GEOP da maioria das UTs dele na planilha
-  App.geopDe = (c) => {
-    if (c.geop_email) return c.geop_email;
-    const cont = {};
-    for (const g of App.listaGeops()) { const ug = App.utsGeopPlanilha(g.email); cont[g.email] = c.folhas.filter((f) => ug.has(Number(f))).length; }
-    const m = Object.entries(cont).sort((x, y) => y[1] - x[1])[0];
-    return m && m[1] > 0 ? m[0] : null;
-  };
-  // Coordenadores associados ao GEOP
-  App.coordsDoGeop = (email) => (email ? App.listaCarteiras().filter((c) => App.geopDe(c) === email) : App.listaCarteiras());
-  // UTs do GEOP = UTs dos coordenadores associados a ele + UTs da planilha com esse GEOP que não têm coordenador cadastrado
-  App.folhasDoGeop = (email) => {
-    const s = new Set();
-    for (const c of App.coordsDoGeop(email)) c.folhas.forEach((f) => s.add(Number(f)));
-    const comCoord = new Set(App.listaCarteiras().flatMap((c) => c.folhas.map(Number)));
-    for (const f of App.utsGeopPlanilha(email)) if (!comCoord.has(f)) s.add(f);
-    return s;
-  };
+  App.geopsDoCoord = (c) => App.listaGeops().map((g) => { const fg = App.folhasDoGeop(g.email); return { g, n: c.folhas.filter((f) => fg.has(Number(f))).length }; }).filter((x) => x.n);
   // Escopo de UTs definido por GEOP e/ou carteira (null = sem restrição)
   App.escopoDe = (geop, cart) => {
-    let s = null;
-    if (geop) s = App.folhasDoGeop(geop);
+    let s = geop ? App.folhasDoGeop(geop) : null;
     if (cart) { const c = App.carteiras.find((x) => x.email === cart); const fc = new Set((c ? c.folhas : []).map(Number)); s = s ? new Set([...s].filter((f) => fc.has(f))) : fc; }
     return s;
   };
@@ -92,7 +78,7 @@
     // GEOP
     const bG = $('fGeopBloco');
     if (bG) {
-      bG.classList.toggle('hidden', !pode || !App.listaGeops().length);
+      bG.classList.toggle('hidden', !pode || App.ehGeop() || App.listaGeops().length < 1);
       const el = $('fGeop');
       el.innerHTML = '<option value="">Todos os GEOPs</option>' + App.listaGeops().map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)} (${App.coordsDoGeop(g.email).length} coord.)</option>`).join('');
       el.value = App.listaGeops().some((g) => g.email === App.f.geop) ? App.f.geop : '';
@@ -178,17 +164,18 @@
     if (us.length > 1) return `${us.length} UTs selecionadas`;
     const cs = App.carteiraSel(); if (cs) return `Carteira de ${cs.nome} (${cs.folhas.length} UTs)`;
     const g = App.geopSel(); if (g) return `GEOP ${g.nome} (${App.coordsDoGeop(g.email).length} coordenadores, ${App.folhasDoGeop(g.email).size} UTs)`;
+    if (App.ehGeop()) return `Sua carteira de GEOP (${App.uts.length} UTs)`;
     return App.perfil.perfil === 'admin' || App.perfil.acesso_geral ? 'Todas as UTs' : App.uts.length + ' UT(s) sob sua responsabilidade';
   };
 
   // ------------------------------------------------------------ layout
   function montarMenu() {
     const p = App.perfil;
-    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : id === 'atestados' ? '<b class="badge hidden" id="badgeAtestados"></b>' : ''}</a>`;
-    let html = item('dashboard') + item('atestados') + item('sugestoes') + item('planos');
+    const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'medidas' ? '<b class="badge hidden" id="badgeMedidas"></b>' : id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : id === 'atestados' ? '<b class="badge hidden" id="badgeAtestados"></b>' : ''}</a>`;
+    let html = item('medidas') + item('atestados') + item('planos') + '<div class="grupo">Análises</div>' + item('dashboard') + item('sugestoes');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
     $('nav').innerHTML = html;
-    const tipo = p.perfil === 'admin' ? 'Administrador' : p.acesso_geral ? 'GEOP' : 'Coordenador';
+    const tipo = p.perfil === 'admin' ? 'Administrador' : p.geop ? 'GEOP' : p.acesso_geral ? 'Acesso geral' : 'Coordenador';
     const iniciais = String(p.nome || p.email).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
     $('usuario').innerHTML = `<span class="avatar" aria-hidden="true">${U.esc(iniciais)}</span><strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span>
       <div class="perfis"><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}</div><button id="sair" type="button">Sair</button>`;
@@ -203,7 +190,7 @@
     $('periodo').textContent = t + ' · ' + App.descreverEscopo();
   };
 
-  App.rota = 'dashboard';
+  App.rota = 'medidas';
   App.render = function () {
     const r = ROTAS[App.rota];
     document.title = r.rotulo + ' · Gestão de Ausências · Manserv';
@@ -213,13 +200,21 @@
     document.querySelectorAll('#nav a.item').forEach((a) => a.classList.toggle('ativo', a.dataset.rota === App.rota));
     App.atualizarPeriodo();
     Dashboard.destruir();
+    if (App.erroCarga && ['dashboard', 'sugestoes'].includes(App.rota)) {
+      $('conteudo').innerHTML = `<div class="card"><div class="vazio" style="min-height:220px"><b style="font-weight:600;color:#232323">Não foi possível carregar os dados.</b>
+        <span>${U.esc(App.erroCarga.message || String(App.erroCarga))}</span>
+        <span style="font-size:13px">Se a mensagem fala em "statement timeout", a administração precisa rodar o arquivo <code>06_medidas_geop_desempenho.sql</code> no Supabase.</span>
+        <button class="btn btn-primario btn-peq" type="button" id="btnTentar">Tentar de novo</button></div></div>`;
+      $('btnTentar').onclick = async () => { try { await App.carregarDados(); App.erroCarga = null; } catch (e) { App.erroCarga = e; } App.render(); };
+      return;
+    }
     const falha = (e) => { console.error(e); $('conteudo').innerHTML = `<div class="card"><div class="vazio">Erro ao montar a página: ${U.esc(e.message)}</div></div>`; };
     try { Promise.resolve(r.render()).catch(falha); } catch (e) { falha(e); }
   };
 
   function navegar() {
-    let id = (location.hash || '#dashboard').slice(1);
-    if (!ROTAS[id] || (ROTAS[id].admin && !App.ehAdmin())) id = 'dashboard';
+    let id = (location.hash || '#medidas').slice(1);
+    if (!ROTAS[id] || (ROTAS[id].admin && !App.ehAdmin())) id = 'medidas';
     App.rota = id;
     App.render();
     window.scrollTo(0, 0);
@@ -238,14 +233,15 @@
     }
     montarMenu();
     ligarFiltros();
-    try { await App.carregarDados(); }
-    catch (e) { console.error(e); U.toast('Não foi possível carregar os dados: ' + e.message, true); }
+    try { await App.carregarDados(); App.erroCarga = null; }
+    catch (e) { console.error(e); App.erroCarga = e; U.toast('Não foi possível carregar os dados: ' + (e.message || e), true); }
     const ultima = App.oc.reduce((m, o) => (o.data > m ? o.data : m), '');
     $('fonte').textContent = 'Fonte: Relatórios de ponto' + (ultima ? ' | Último registro: ' + U.dataBR(ultima) : '') + ' | Gerado em: ' + U.dataHoraBR(new Date());
     window.addEventListener('hashchange', navegar);
     navegar();
     Planos.atualizarBadge();
     Atestados.atualizarBadge();
+    Medidas.atualizarBadge();
   }
   document.addEventListener('DOMContentLoaded', iniciar);
 })();

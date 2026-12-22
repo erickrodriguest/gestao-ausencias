@@ -16,6 +16,7 @@
           <label class="drop" id="drop" for="arq">${U.SVG.up}<strong>Arraste os relatórios aqui ou clique para selecionar</strong><span>O sistema identifica o formato, classifica as ausências e mostra um resumo antes de gravar.</span></label>
           <input id="arq" type="file" accept=".xlsx,.xls,.xlsm,.csv" multiple class="sr-only">
           <div class="arquivos" id="lista"></div>
+          <div id="resImport"></div>
           <div id="barraImp" class="hidden" style="margin-top:12px;display:flex;gap:10px;align-items:center;justify-content:flex-end">
             <span id="resumoImp" style="font-weight:300;color:#5b5b5b;margin-right:auto"></span>
             <button class="btn btn-linha" id="btnCancelar" type="button">Cancelar</button>
@@ -26,6 +27,7 @@
           <div class="card-topo"><div><h3>Como funciona</h3></div></div>
           <ol class="passos">
             <li><b>Ocorrências de ponto</b> (ex.: "Resumo Ocorrências Contrat/Data/Just" ou "Falta e Débito BH"): cada linha vira uma ausência classificada como falta injustificada, falta compensada (BH), atestado médico, atraso, saída antecipada ou outras.</li>
+            <li><b>Medidas disciplinares</b>: ao confirmar a importação, cada colaborador com falta injustificada na competência gera uma notificação para o coordenador da UT, que recebe o aviso por e-mail.</li>
             <li><b>Horas trabalhadas</b> (eventos "Horas Trabalhadas"/"Horas Efetivas Trabalhadas"): servem de base para o índice de absenteísmo.</li>
             <li><b>Absenteísmo APDATA x SIG</b>: traz por dia as horas médicas (atestados), as injustificadas (atrasos, saídas e faltas) e as previstas (base do índice).</li>
             <li><b>Manserv Med</b>: atestados enviados pelo aplicativo, com status, CID e dias de afastamento. Alimenta a área <a href="#atestados">Atestados</a>.</li>
@@ -205,11 +207,23 @@
     await App.carregarDados();
     cobertura();
     if (window.Atestados) Atestados.atualizarBadge(true);
-    U.toast(erro ? 'Importação concluída com erros. Veja os detalhes.' : 'Importação concluída! O dashboard já está atualizado.', erro);
+    // Medidas disciplinares: gera as notificações das faltas injustificadas e avisa os coordenadores
+    let txtMed = '';
+    try {
+      const g = await DB.gerarMedidas(null);
+      txtMed = ` ${g.novas} notificação(ões) de medida disciplinar gerada(s)${g.atualizadas ? `, ${g.atualizadas} atualizada(s)` : ''}.`;
+      if (g.novas) {
+        try { const r = await DB.avisarMedidas(); txtMed += r && r.enviados != null ? ` ${r.enviados} coordenador(es) avisado(s) por e-mail.` : ''; }
+        catch (e) { console.warn('Aviso por e-mail não enviado', e); txtMed += ' (O aviso por e-mail será enviado no lembrete diário.)'; }
+      }
+      $('resImport') && ($('resImport').innerHTML = `<div class="msg msg-info" style="margin:10px 0 0">Medidas disciplinares:${txtMed} <a href="#medidas">Ver notificações</a></div>`);
+      if (window.Medidas) Medidas.atualizarBadge();
+    } catch (e) { console.warn('Geração de medidas indisponível', e); txtMed = ' (Medidas disciplinares: rode o 06_medidas_geop_desempenho.sql no Supabase.)'; }
+    U.toast((erro ? 'Importação concluída com erros. Veja os detalhes.' : 'Importação concluída! Os dados já estão atualizados.') + txtMed, erro);
   }
 
   // ------------------------------------------------------------ usuários e UTs
-  const tipoUsuario = (u) => u.perfil === 'admin' ? 'Administrador' : u.acesso_geral ? 'GEOP' : 'Coordenador';
+  const tipoUsuario = (u) => u.perfil === 'admin' ? 'Administrador' : u.geop ? 'GEOP' : u.acesso_geral ? 'Acesso geral' : 'Coordenador';
   const casaAlias = (t, aliases) => { const a = (aliases || []).map((x) => String(x).toUpperCase().trim()); return a.includes(String(t.geop || '').toUpperCase().trim()) || a.includes(String(t.coordenador || '').toUpperCase().trim()); };
 
   async function acessos() {
@@ -217,7 +231,9 @@
     const [usuarios, vinc, uts, contas] = await Promise.all([DB.usuarios(), DB.usuarioUts(), DB.uts(), DB.statusContas ? DB.statusContas().catch(() => []) : []]);
     const qtd = (e) => vinc.filter((v) => v.email === e && v.ativo).length;
     const conta = (e) => contas.find((c) => c.email === e);
-    const geops = usuarios.filter((u) => u.perfil === 'usuario' && u.acesso_geral);
+    const geops = usuarios.filter((u) => u.perfil === 'usuario' && u.geop);
+    const folhasDe = (e) => new Set(vinc.filter((v) => v.email === e && v.ativo).map((v) => Number(v.id_folha)));
+    const geopsDe = (e) => { const f = folhasDe(e); return geops.map((g) => { const fg = folhasDe(g.email); return { g, n: [...f].filter((x) => fg.has(x)).length }; }).filter((x) => x.n); };
     const nomeDe = (e) => (usuarios.find((u) => u.email === e) || { nome: e }).nome;
     const situacaoConta = (u) => {
       const c = conta(u.email);
@@ -233,8 +249,9 @@
         <div class="tabela-wrap" style="max-height:none"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Acesso</th><th class="num">UTs</th><th>Situação</th><th></th></tr></thead><tbody>
         ${usuarios.map((u) => {
           const semUT = u.perfil === 'usuario' && !u.acesso_geral && !qtd(u.email);
+          const gs = u.perfil === 'usuario' && !u.geop && !u.acesso_geral ? geopsDe(u.email) : [];
           return `<tr${semUT && u.ativo ? ' class="linha-alerta"' : ''}><td style="font-weight:500">${U.esc(u.nome)}</td><td>${U.esc(u.email)}</td><td>${tipoUsuario(u)}</td>
-          <td>${u.perfil === 'admin' ? '<span class="tag">Total</span>' : u.acesso_geral ? '<span class="tag">GEOP · todas as UTs</span>' : `<span class="tag">Por UT</span>${u.geop_email ? `<span class="tag tag-cinza">GEOP: ${U.esc(nomeDe(u.geop_email).split(' ')[0])}</span>` : ''}`}${u.perfil === 'usuario' && u.gestor_planos ? '<span class="tag">Cria planos</span>' : ''}</td>
+          <td>${u.perfil === 'admin' ? '<span class="tag">Total</span>' : u.acesso_geral ? '<span class="tag">Todas as UTs</span>' : u.geop ? '<span class="tag">Carteira do GEOP</span>' : `<span class="tag">Por UT</span>${gs.map((x) => `<span class="tag tag-cinza" title="UTs deste coordenador na carteira do GEOP">GEOP ${U.esc(x.g.nome.split(' ')[0])}: ${x.n} UT${x.n > 1 ? 's' : ''}</span>`).join('')}`}${u.perfil === 'usuario' && (u.gestor_planos || u.geop) ? '<span class="tag">Cria planos</span>' : ''}</td>
           <td class="num">${u.perfil === 'admin' || u.acesso_geral ? 'todas' : semUT ? '<b style="color:#c62828" title="Sem UT vinculada: este usuário entra mas não vê dados">0 ⚠</b>' : qtd(u.email)}</td>
           <td>${u.ativo ? 'Ativo' : '<span style="color:#c62828">Inativo</span>'} ${situacaoConta(u)}</td>
           <td style="text-align:right;white-space:nowrap"><button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button>
@@ -249,7 +266,7 @@
         <div id="resUT"></div>
         <div class="tabela-wrap"><table class="t"><thead><tr><th>Id Folha</th><th>UT</th><th>Status</th><th>GEOP</th><th>Coordenador</th><th>Usuários com acesso</th></tr></thead><tbody>
         ${uts.sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((t) => `<tr><td>${t.id_folha}</td><td style="font-weight:500">${U.esc(t.nome)}</td><td>${U.esc(t.status || '')}</td><td>${U.esc(t.geop || '')}</td><td>${U.esc(t.coordenador || '')}</td>
-          <td>${vinc.filter((v) => Number(v.id_folha) === Number(t.id_folha) && v.ativo).map((v) => `<span class="tag">${U.esc(nomeDe(v.email))}</span>`).join('') || '<span style="color:#8a8a8a;font-size:12px">somente administradores e GEOPs</span>'}</td></tr>`).join('')}
+          <td>${vinc.filter((v) => Number(v.id_folha) === Number(t.id_folha) && v.ativo).map((v) => `<span class="tag ${geops.some((g) => g.email === v.email) ? 'tag-geop' : ''}">${U.esc(nomeDe(v.email))}</span>`).join('') || '<span style="color:#8a8a8a;font-size:12px">somente administradores</span>'}</td></tr>`).join('')}
         </tbody></table></div>
       </section>`;
     $('btnNovo').onclick = () => editar(null, uts, vinc, geops);
@@ -306,11 +323,11 @@
       <div class="campo"><label>E-mail</label><input id="eEmail" value="${U.esc(u.email)}" ${novo ? '' : 'disabled'} placeholder="nome@manserv.com.br"></div>
       <div class="campo"><label>Nome</label><input id="eNome" value="${U.esc(u.nome)}"></div>
       <div class="campo"><label>Perfil</label><select id="ePerfil"><option value="usuario">Usuário (consulta e acompanha os próprios planos)</option><option value="admin">Administrador (acesso total, altera dados e cria planos)</option></select></div>
-      <label class="chk"><input type="checkbox" id="eGeral" ${u.acesso_geral ? 'checked' : ''}> GEOP (vê todas as UTs, usa os filtros GEOP e Carteira e cria planos de ação)</label>
+      <label class="chk"><input type="checkbox" id="eGeop" ${u.geop ? 'checked' : ''}> GEOP (vê só as UTs em que aparece na coluna GEOP da planilha e os coordenadores delas; cria planos de ação)</label>
+      <label class="chk"><input type="checkbox" id="eGeral" ${u.acesso_geral && u.perfil !== 'admin' ? 'checked' : ''}> Acesso geral (vê todas as UTs, sem restrição de carteira)</label>
       <label class="chk"><input type="checkbox" id="eAtivo" ${u.ativo ? 'checked' : ''}> Usuário ativo</label>
       <label class="chk" id="blocoGestor"><input type="checkbox" id="eGestor" ${u.gestor_planos ? 'checked' : ''}> Pode criar planos de ação (define urgências e prazos)</label>
-      <div class="campo" id="blocoGeop"><label>GEOP responsável por este coordenador</label><select id="eGeop"><option value="">Automático (pelo GEOP das UTs na planilha)</option>${geops.filter((g) => g.email !== u.email).map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)}</option>`).join('')}</select>
-        <span class="dica">Define em qual GEOP este coordenador aparece no filtro “GEOP”.</span></div>
+
       <div class="campo"><label>Nomes na planilha de UTs (GEOP/COORDENADOR)</label><input id="eAlias" value="${U.esc((u.aliases || []).join('; '))}" placeholder="Ex.: LUANA SOUZA; LUANA CARMO"><span class="dica" id="eAliasDica">Separe por ponto e vírgula. As UTs com esse nome na coluna GEOP ou COORDENADOR são vinculadas automaticamente ao salvar. Se a pessoa não está na planilha, deixe em branco e marque as UTs abaixo.</span></div>
       <div id="blocoUT"><label style="font-weight:500;font-size:13px">UTs sob responsabilidade (<span id="eQtd">${meus.size}</span>)</label>
         <input id="eBusca" placeholder="Filtrar UTs" style="width:100%;margin:6px 0;border:1px solid #d4d4d4;border-radius:4px;padding:7px 10px">
@@ -321,25 +338,24 @@
     document.body.appendChild(fundo);
     const q = (id) => fundo.querySelector('#' + id);
     q('ePerfil').value = u.perfil;
-    q('eGeop').value = u.geop_email || '';
     const aliasesDigitados = () => q('eAlias').value.split(';').map((x) => x.trim().toUpperCase()).filter(Boolean);
     const porAlias = () => { const al = aliasesDigitados(); return al.length ? uts.filter((t) => casaAlias(t, al)).map((t) => Number(t.id_folha)) : []; };
     const marcadosAgora = () => new Set([...q('eUTs').querySelectorAll('input:checked')].map((i) => Number(i.value)));
     const porUT = () => q('ePerfil').value === 'usuario' && !q('eGeral').checked;
+    const ehGeopF = () => q('ePerfil').value === 'usuario' && q('eGeop').checked;
     const atualizar = () => {
       q('blocoUT').style.opacity = porUT() ? 1 : .45;
-      q('blocoGeop').style.display = porUT() ? '' : 'none';
       q('blocoGestor').style.display = q('ePerfil').value === 'admin' ? 'none' : '';
-      if (q('eGeral').checked && q('ePerfil').value === 'usuario') q('eGestor').checked = true;
+      if (ehGeopF()) q('eGestor').checked = true;
       const pa = porAlias(); const tot = new Set([...marcadosAgora(), ...pa]);
       q('eQtd').textContent = tot.size;
       q('eAliasDica').innerHTML = aliasesDigitados().length
         ? (pa.length ? `<b style="color:#2e7d32">${pa.length} UT(s) encontradas na planilha com esse nome</b> — serão vinculadas ao salvar.` : '<b style="color:#c62828">Nenhuma UT da planilha tem esse nome.</b> Confira a grafia ou marque as UTs manualmente abaixo.')
         : 'Separe por ponto e vírgula. As UTs com esse nome na coluna GEOP ou COORDENADOR são vinculadas automaticamente ao salvar. Se a pessoa não está na planilha, deixe em branco e marque as UTs abaixo.';
       q('eAviso').innerHTML = porUT() && q('eAtivo').checked && !tot.size
-        ? '<div class="msg msg-erro" style="margin:10px 0 0">Atenção: este usuário ficará <b>sem nenhuma UT</b> e não verá dados. Marque ao menos uma UT acima, informe o nome dele como aparece na planilha, ou marque “GEOP” se ele deve ver todas.</div>' : '';
+        ? '<div class="msg msg-erro" style="margin:10px 0 0">Atenção: este usuário ficará <b>sem nenhuma UT</b> e não verá dados. Marque ao menos uma UT acima ou informe o nome dele como aparece na planilha (coluna GEOP ou COORDENADOR).</div>' : '';
     };
-    ['eGeral', 'ePerfil', 'eAtivo'].forEach((id) => q(id).addEventListener('change', atualizar));
+    ['eGeral', 'eGeop', 'ePerfil', 'eAtivo'].forEach((id) => q(id).addEventListener('change', atualizar));
     q('eAlias').addEventListener('input', atualizar);
     q('eUTs').addEventListener('change', atualizar);
     atualizar();
@@ -353,8 +369,8 @@
       if (!q('eNome').value.trim()) return U.msg(q('mEdit'), 'erro', 'Informe o nome.');
       const perfil = q('ePerfil').value;
       const reg = { email, nome: q('eNome').value.trim(), perfil, acesso_geral: q('eGeral').checked && perfil === 'usuario', ativo: q('eAtivo').checked,
-        gestor_planos: perfil === 'usuario' && (q('eGestor').checked || q('eGeral').checked),
-        geop_email: porUT() ? (q('eGeop').value || null) : null,
+        gestor_planos: perfil === 'usuario' && (q('eGestor').checked || ehGeopF()),
+        geop: ehGeopF(),
         aliases: aliasesDigitados() };
       q('eSalvar').disabled = true;
       try {

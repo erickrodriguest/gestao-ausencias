@@ -5,7 +5,8 @@ window.SEED = {
    "email": "celio.neves@manserv.com.br",
    "nome": "Célio Neves",
    "perfil": "usuario",
-   "acesso_geral": true,
+   "acesso_geral": false,
+   "geop": true,
    "aliases": [
     "CELIO HOTZ"
    ],
@@ -15,7 +16,8 @@ window.SEED = {
    "email": "tarso.lima@manserv.com.br",
    "nome": "Tarso Lima",
    "perfil": "usuario",
-   "acesso_geral": true,
+   "acesso_geral": false,
+   "geop": true,
    "aliases": [
     "TARSO LIMA"
    ],
@@ -141,7 +143,7 @@ window.SEED = {
    "coligada": "LSI ADMINISTRACAO E SERVICOS S/A",
    "status": "DESMOBILIZADA",
    "geop": "TARSO LIMA",
-   "coordenador": "EVALDO PIMENTA",
+   "coordenador": "HUGO MARTINS",
    "supervisor": "MARIANA BRAGA",
    "administrativo": "FERNANDO AMARAL"
   },
@@ -306,7 +308,7 @@ window.SEED = {
    "coligada": "MANSERV FACILITIES LTDA",
    "status": "DESMOBILIZADA",
    "geop": "TARSO LIMA",
-   "coordenador": "EVALDO PIMENTA",
+   "coordenador": "HUGO MARTINS",
    "supervisor": null,
    "administrativo": "FERNANDO AMARAL"
   },
@@ -317,7 +319,7 @@ window.SEED = {
    "coligada": "MANSERV FACILITIES LTDA",
    "status": "DESMOBILIZADA",
    "geop": "TARSO LIMA",
-   "coordenador": "EVALDO PIMENTA",
+   "coordenador": "HUGO MARTINS",
    "supervisor": null,
    "administrativo": "FERNANDO AMARAL"
   },
@@ -339,7 +341,7 @@ window.SEED = {
    "coligada": "MANSERV FACILITIES LTDA",
    "status": "DESMOBILIZADA",
    "geop": "TARSO LIMA",
-   "coordenador": "EVALDO PIMENTA",
+   "coordenador": "HUGO MARTINS",
    "supervisor": "MARIANA BRAGA",
    "administrativo": "FERNANDO AMARAL"
   },
@@ -429,6 +431,17 @@ window.SEED = {
    "geop": "CELIO HOTZ",
    "coordenador": "CARLOS REIS",
    "supervisor": "MARCIO AZEREDO",
+   "administrativo": "ERICK RODRIGUES"
+  },
+  {
+   "id_folha": 70669003,
+   "codigo_ut": "5070669003",
+   "nome": "FERROPORT-LIMP.PRED-MS-RIO DE JANEIRO",
+   "coligada": "LSI ADMINISTRACAO E SERVICOS S/A",
+   "status": "ATIVA",
+   "geop": "CELIO HOTZ",
+   "coordenador": "JACKSON BARROS",
+   "supervisor": "CAROLINA SOBRAL",
    "administrativo": "ERICK RODRIGUES"
   },
   {

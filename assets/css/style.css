@@ -551,3 +551,56 @@ tr.linha-alerta td{background:#fff7f4}
 .ms .ms-lista input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:16px;height:16px;min-width:16px;padding:0;border:0;background:none;box-shadow:none;flex:none}
 .ms-painel{width:max(100%,min(360px,calc(100vw - 32px)))}
 @media (max-width:700px){.ms-painel{left:0;right:auto;max-width:calc(100vw - 32px)}}
+.tag.tag-geop{background:#19365b;color:#fff}
+
+/* ===================== Atualização 6: medidas disciplinares ===================== */
+.sit{display:inline-block;font-size:11.5px;font-weight:500;padding:2px 8px;border-radius:10px;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border:1px solid color-mix(in srgb,var(--c) 35%,#fff);white-space:nowrap}
+.t-med td{vertical-align:top}
+.t-med small{color:var(--texto-2);font-weight:300}
+.t-med tr.det td{background:#fafafa;padding:0}
+.med-det{display:grid;grid-template-columns:1.3fr 1fr;gap:22px;padding:14px 16px}
+.med-det h4{font-size:13px;font-weight:600;margin:0 0 6px}
+.med-det p{font-size:13px;margin:0 0 10px;line-height:1.5}
+@media (max-width:900px){.med-det{grid-template-columns:1fr}}
+.linha-tempo{list-style:none;margin:0 0 10px;padding:0;max-height:220px;overflow:auto;font-size:12.5px}
+.linha-tempo li{border-left:2px solid #ffd2c2;padding:2px 0 8px 10px;color:var(--texto-2)}
+.linha-tempo li b{color:var(--texto);font-weight:500}
+.comentar{display:flex;gap:6px}
+.comentar input{flex:1;border:1px solid var(--borda);border-radius:4px;padding:6px 9px;font-size:13px}
+.doc{display:flex;gap:8px;align-items:flex-start;padding:6px 0;font-size:13px}
+.doc>span{font-weight:700;width:16px}
+.doc.ok>span{color:#2e7d32}.doc.nok>span{color:#c62828}
+.doc small{display:block;color:var(--texto-2);font-size:11.5px}
+.med-cab{background:#f6f6f6;border-radius:6px;padding:12px 14px;margin-bottom:14px;font-size:13.5px}
+.med-cab small{color:var(--texto-2)}
+.med-cab .sugerida{margin-top:10px;border-left:3px solid var(--laranja);background:#fff;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.med-cab .sugerida span{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--texto-2)}
+.med-cab .sugerida small{font-size:12px;line-height:1.45}
+.med-inf{font-size:13.5px;margin:0 0 12px}
+.radios{display:flex;gap:10px;flex-wrap:wrap}
+.radios label{display:flex;gap:6px;align-items:center;border:1px solid var(--borda);border-radius:6px;padding:8px 12px;cursor:pointer;font-weight:400!important}
+.radios label:has(input:checked){border-color:var(--laranja);background:#fff6f2}
+.radios input{accent-color:var(--laranja)}
+.leitura{border-radius:6px;padding:12px 14px;margin-top:10px;font-size:13.5px}
+.leitura.ok{background:#edf7ee;border:1px solid #b9dfbd}
+.leitura.nok{background:#fdeee9;border:1px solid #f1c3b6}
+.leitura ul{list-style:none;padding:0;margin:8px 0}
+.leitura li{display:flex;gap:8px;padding:2px 0}
+.leitura li span{font-weight:700;width:14px}
+.leitura li.ok span{color:#2e7d32}.leitura li.nok span{color:#c62828}
+.leitura small{color:var(--texto-2);display:block}
+.leitura p{margin:8px 0 0}
+.biblioteca{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:14px}
+.bib{border:1px solid #e6e6e6;border-radius:6px;overflow:hidden;background:#fff}
+.bib header{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;background:#fafafa;border-bottom:1px solid #eee}
+.bib header small{display:block;color:var(--texto-2);font-size:12px}
+.bib-num{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--texto-2)}
+.bib-num b{color:var(--laranja);font-size:15px}
+.bib ol{list-style:none;margin:0;padding:6px 14px}
+.bib li{display:flex;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed #eee;font-size:13px}
+.bib li:last-child{border-bottom:0}
+.bib .quando{font-variant-numeric:tabular-nums;color:var(--texto-2);width:78px;flex:none}
+.bib .o-que{flex:1}
+.bib .o-que small{display:block;color:var(--texto-2);font-size:11.5px}
+.grade-2{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+@media (max-width:1000px){.grade-2{grid-template-columns:1fr}.biblioteca{grid-template-columns:1fr}}
