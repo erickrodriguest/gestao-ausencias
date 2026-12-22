@@ -18,7 +18,6 @@ O site passa a abrir em **Medidas disciplinares**. O Dashboard continua disponí
 2. Para cada colaborador com **falta injustificada** na competência, o sistema cria uma **notificação** para o coordenador da UT.
 3. Cada notificação traz:
    - as datas das faltas;
-   - a **medida sugerida** e o motivo dela;
    - um **prazo de 7 dias** para aplicar a medida. A medida precisa ser aplicada logo após a falta; se demorar, pode ser entendida como perdão.
 4. O coordenador abre a notificação, clica em **Registrar medida** e informa:
    - se a medida **foi aplicada** e **quando**;
@@ -29,17 +28,7 @@ O site passa a abrir em **Medidas disciplinares**. O Dashboard continua disponí
    - **Se algo não confere:** a notificação fica como **"Documento divergente"** e mostra o motivo. O coordenador envia o documento certo, ou um administrador confere e confirma manualmente, com justificativa registrada.
 6. Se a medida **não** foi aplicada (por exemplo, a falta foi abonada depois), o coordenador registra a justificativa e a notificação é encerrada.
 
-**Medida sugerida:** a gradação segue as faltas da competência e as medidas aplicadas ao colaborador nos últimos 12 meses.
-
-| Situação | Medida sugerida |
-|---|---|
-| 1 falta, sem medida anterior | Advertência escrita |
-| 2 faltas, ou 1 falta com 1 medida anterior | Advertência escrita (faltas repetidas / reincidência) |
-| 3 ou mais faltas, ou reincidência maior | Suspensão de 1, 3 ou 5 dias (máximo legal de 30 dias, CLT art. 474) |
-| Reincidência elevada | Suspensão de 5 dias e avaliação de justa causa por desídia com o RH/Jurídico (CLT art. 482, "e") |
-| 10 ou mais faltas seguidas | Convocação formal de retorno (indício de abandono, CLT art. 482, "i") |
-
-A medida sugerida é uma orientação. O coordenador registra a medida que de fato aplicou.
+**Qual medida aplicar:** o sistema **não sugere** a medida, porque a escolha depende do histórico de medidas já aplicadas ao colaborador. O gestor escolhe ao lançar a medida no sistema: **advertência escrita**, **suspensão** (com os dias, no máximo 30, CLT art. 474) ou **convocação formal de retorno** (para faltas seguidas que indiquem abandono).
 
 **Quem vê o quê:**
 

@@ -143,7 +143,7 @@
       return b.join(' ');
     };
     const detalhe = (n) => `<tr class="det"><td colspan="8"><div class="med-det">
-      <div><h4>Por que esta medida</h4><p>${U.esc(n.fundamento || '')}</p>
+      <div><h4>Faltas da notificação</h4>
         <p><b>Faltas injustificadas:</b> ${n.datas.map((d) => `<span class="tag">${U.dataBR(d)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][U.diaSemana(d)]}</span>`).join('')} <span class="dica">(${U.n1(n.horas)} h)</span></p>
         <p><b>Coordenador(es) notificado(s):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
         ${n.aplicada === true ? `<p><b>Medida aplicada:</b> ${U.esc(medidaTxt(n.medida_aplicada, n.dias_suspensao))} em ${U.dataBR(n.data_aplicacao)}</p>` : ''}
@@ -159,10 +159,9 @@
     $('painelMed').innerHTML = `<section class="card">
       <div class="card-topo"><div><h3>Notificações de medida disciplinar</h3><div class="ajuda">${lista.length} notificação(ões) · uma por colaborador e competência · prazo de 7 dias para aplicar a medida (imediatidade)</div></div>
         <div class="ferr"><button type="button" id="mCsv">Exportar CSV</button></div></div>
-      ${lista.length ? `<div class="tabela-wrap" style="max-height:none"><table class="t t-med"><thead><tr><th>Colaborador</th><th>UT</th><th>Comp.</th><th class="num">Faltas</th><th>Medida sugerida</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${lista.length ? `<div class="tabela-wrap" style="max-height:none"><table class="t t-med"><thead><tr><th>Colaborador</th><th>UT</th><th>Comp.</th><th class="num">Faltas</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
         ${lista.map((n) => `<tr class="${atrasada(n) ? 'linha-alerta' : ''}"><td><b>${U.esc(n.nome || '-')}</b><br><small>RE ${n.id_contratado}${n.lote > 1 ? ` · ${n.lote}ª notificação na competência` : ''}</small></td>
           <td><small>${U.esc(n.folha || App.nomeUT(n.id_folha))}</small></td><td>${U.rotuloComp(n.competencia)}</td><td class="num"><b>${n.qtd_faltas}</b></td>
-          <td>${U.esc(n.medida_sugerida)}${n.anteriores ? `<br><small>${n.anteriores} medida(s) nos últimos 12 meses</small>` : ''}</td>
           <td style="${atrasada(n) ? 'color:#c62828;font-weight:600' : ''}">${ABERTOS.includes(n.status) ? U.dataBR(n.prazo) : '-'}</td>
           <td>${situacao(n)}</td><td style="text-align:right;white-space:nowrap">${acoes(n)}</td></tr>${est.abertos.has(n.id) ? detalhe(n) : ''}`).join('')}
       </tbody></table></div>` : `<div class="vazio">${dados.n.length ? 'Nenhuma notificação para os filtros selecionados.' : 'Nenhuma notificação ainda. Elas são geradas automaticamente quando a administração importa relatórios de ponto com faltas injustificadas.'}</div>`}
@@ -179,8 +178,8 @@
       const t = p.querySelector(`[data-com="${b.dataset.comentar}"]`).value;
       try { await DB.comentarMedida(+b.dataset.comentar, t); U.toast('Comentário registrado.'); await desenhar(true); } catch (e) { U.toast(e.message, true); }
     });
-    const csv = $('mCsv'); if (csv) csv.onclick = () => U.baixarCSV('medidas-disciplinares.csv', [['Colaborador', 'RE', 'UT', 'Competência', 'Faltas', 'Datas', 'Medida sugerida', 'Prazo', 'Situação', 'Medida aplicada', 'Data de aplicação', 'Coordenadores'],
-      ...lista.map((n) => [n.nome, n.id_contratado, n.folha, U.rotuloComp(n.competencia), n.qtd_faltas, n.datas.map(U.dataBR).join(' '), n.medida_sugerida, U.dataBR(n.prazo), n.status + (atrasada(n) ? ' (atrasada)' : ''), medidaTxt(n.medida_aplicada, n.dias_suspensao), n.data_aplicacao ? U.dataBR(n.data_aplicacao) : '', (n.responsaveis || []).map(nomeU).join('; ')])]);
+    const csv = $('mCsv'); if (csv) csv.onclick = () => U.baixarCSV('medidas-disciplinares.csv', [['Colaborador', 'RE', 'UT', 'Competência', 'Faltas', 'Datas', 'Prazo', 'Situação', 'Medida aplicada', 'Data de aplicação', 'Coordenadores'],
+      ...lista.map((n) => [n.nome, n.id_contratado, n.folha, U.rotuloComp(n.competencia), n.qtd_faltas, n.datas.map(U.dataBR).join(' '), U.dataBR(n.prazo), n.status + (atrasada(n) ? ' (atrasada)' : ''), medidaTxt(n.medida_aplicada, n.dias_suspensao), n.data_aplicacao ? U.dataBR(n.data_aplicacao) : '', (n.responsaveis || []).map(nomeU).join('; ')])]);
   }
 
   async function abrirDoc(caminho) {
@@ -206,29 +205,22 @@
 
   const cabecalho = (n) => `<div class="med-cab"><b>${U.esc(n.nome || '')}</b> · RE ${n.id_contratado}<br><small>${U.esc(n.folha || App.nomeUT(n.id_folha))} · competência ${U.rotuloComp(n.competencia)}</small>
     <div style="margin-top:6px">${n.datas.map((d) => `<span class="tag">${U.dataBR(d)}</span>`).join('')}</div>
-    <div class="sugerida"><span>Medida sugerida</span><b>${U.esc(n.medida_sugerida)}</b><small>${U.esc(n.fundamento || '')}</small></div></div>`;
+    </div>`;
 
   const campoArquivo = `<div class="campo"><label>Documento da medida, assinado pelo colaborador</label>
     <input type="file" id="gArq" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,application/pdf,image/*">
     <span class="dica">PDF, Word ou foto (até 10 MB). O sistema lê o documento e confere o <b>nome do colaborador</b>, o <b>tipo de medida</b> e a <b>data de aplicação</b>. Prefira o PDF gerado no computador.</span></div>`;
 
-  function sugestaoForm(n) {
-    const s = n.medida_sugerida || '';
-    if (/^Suspens/i.test(s)) return { medida: 'Suspensão', dias: +(s.match(/(\d+)/) || [0, 1])[1] };
-    if (/^Convoca/i.test(s)) return { medida: 'Convocação formal de retorno', dias: '' };
-    return { medida: 'Advertência escrita', dias: '' };
-  }
-
   function formRegistrar(n) {
-    const sg = sugestaoForm(n);
     const g = gaveta('Registrar medida disciplinar', `${cabecalho(n)}
       <div class="campo"><label>A medida foi aplicada?</label>
         <div class="radios" role="radiogroup"><label><input type="radio" name="gAp" value="sim" checked> Sim, foi aplicada</label><label><input type="radio" name="gAp" value="nao"> Não foi aplicada</label></div></div>
       <div id="gSim">
         <div class="grade-form">
           <div class="campo"><label for="gData">Data em que foi aplicada *</label><input type="date" id="gData" max="${hoje()}" value="${hoje()}"></div>
-          <div class="campo"><label for="gMed">Medida aplicada *</label><select id="gMed">${MEDIDAS.map((m) => `<option ${m === sg.medida ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
-          <div class="campo" id="gDiasC"><label for="gDias">Dias de suspensão *</label><input type="number" id="gDias" min="1" max="30" value="${sg.dias || 1}"><span class="dica">Máximo de 30 dias (CLT, art. 474).</span></div>
+          <div class="campo"><label for="gMed">Medida aplicada *</label><select id="gMed"><option value="">Selecione…</option>${MEDIDAS.map((m) => `<option>${m}</option>`).join('')}</select>
+            <span class="dica">Escolha conforme o histórico do colaborador e a política da empresa.</span></div>
+          <div class="campo" id="gDiasC"><label for="gDias">Dias de suspensão *</label><input type="number" id="gDias" min="1" max="30" value="1"><span class="dica">Máximo de 30 dias (CLT, art. 474).</span></div>
         </div>
         <div class="campo"><label for="gObs">Observação (opcional)</label><textarea id="gObs" rows="2"></textarea></div>
         ${campoArquivo}
@@ -244,6 +236,7 @@
       const sim = q('input[name=gAp]:checked').value === 'sim';
       try {
         if (sim) {
+          if (!q('#gMed').value) throw new Error('Escolha a medida aplicada.');
           const med = q('#gMed').value, dias = med === 'Suspensão' ? +q('#gDias').value : null, data = q('#gData').value;
           const arq = q('#gArq').files[0];
           if (arq) validarArquivo(arq);

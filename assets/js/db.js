@@ -534,7 +534,7 @@
             const sg = medidaSugerida(nov.length, ant, maiorSeq(nov)); const agora = new Date();
             const n = { id: ++M.seq.n, id_contratado: idc, nome, id_folha, folha, competencia: cp, lote: exist.reduce((m, x) => Math.max(m, x.lote), 0) + 1, datas: nov, qtd_faltas: nov.length, horas: horasDe(nov), anteriores: ant,
               medida_sugerida: sg.medida, fundamento: sg.fundamento, responsaveis: resp, status: 'Aberta', prazo: new Date(agora.getTime() + 7 * 864e5).toISOString().slice(0, 10), criado_em: agora.toISOString(), atualizado_em: agora.toISOString() };
-            M.n.push(n); medReg(n, 'criacao', `Notificação gerada: ${nov.length} falta(s) injustificada(s). Medida sugerida: ${sg.medida}.`); novas++;
+            M.n.push(n); medReg(n, 'criacao', `Notificação gerada: ${nov.length} falta(s) injustificada(s).`); novas++;
           }
         }
         for (const n of M.n) if (MED_ABERTOS.includes(n.status) && !(n.responsaveis || []).length) {

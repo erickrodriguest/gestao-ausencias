@@ -360,7 +360,7 @@ begin
       insert into medidas_notificacoes (id_contratado, nome, id_folha, folha, competencia, lote, datas, qtd_faltas, horas, anteriores, medida_sugerida, fundamento, responsaveis, prazo)
       values (r.id_contratado, r.nome, r.id_folha, r.folha, r.competencia, v_lote, novas, array_length(novas, 1), v_horas, v_ant, v_med, v_fund, v_resp, current_date + 7)
       returning id into v_id;
-      perform _med_registrar(v_id, 'criacao', format('Notificação gerada: %s falta(s) injustificada(s). Medida sugerida: %s.', array_length(novas, 1), v_med));
+      perform _med_registrar(v_id, 'criacao', format('Notificação gerada: %s falta(s) injustificada(s).', array_length(novas, 1)));
       n_novas := n_novas + 1;
     end if;
   end loop;

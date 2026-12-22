@@ -90,10 +90,9 @@ Deno.serve(async (req) => {
       return true;
     }
     const tabela = (ns: N[]) => `<table style="border-collapse:collapse;width:100%;font-size:13px;margin-top:8px"><thead><tr style="text-align:left;background:#f4f4f4">
-      <th style="padding:7px">Colaborador</th><th style="padding:7px">UT</th><th style="padding:7px">Faltas</th><th style="padding:7px">Medida sugerida</th><th style="padding:7px">Prazo</th><th style="padding:7px">Situação</th></tr></thead><tbody>
+      <th style="padding:7px">Colaborador</th><th style="padding:7px">UT</th><th style="padding:7px">Faltas</th><th style="padding:7px">Prazo</th><th style="padding:7px">Situação</th></tr></thead><tbody>
       ${ns.map((n) => { const atr = n.prazo < hoje; return `<tr><td style="padding:7px;border-bottom:1px solid #eee"><b>${esc(n.nome)}</b><br><span style="color:#777">RE ${esc(n.id_contratado)} · ${compBR(n.competencia)}</span></td>
         <td style="padding:7px;border-bottom:1px solid #eee;font-size:12px">${esc(n.folha)}</td><td style="padding:7px;border-bottom:1px solid #eee">${n.qtd_faltas}</td>
-        <td style="padding:7px;border-bottom:1px solid #eee">${esc(n.medida_sugerida)}</td>
         <td style="padding:7px;border-bottom:1px solid #eee;${atr ? 'color:#c62828;font-weight:bold' : ''}">${dataBR(n.prazo)}${atr ? ' (vencido)' : ''}</td>
         <td style="padding:7px;border-bottom:1px solid #eee">${esc(n.status)}</td></tr>`; }).join('')}</tbody></table>`;
 
