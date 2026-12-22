@@ -114,5 +114,45 @@
     up: '<svg viewBox="0 0 48 48"><path d="M24 32V8M14 18l10-10 10 10M8 30v10h32V30"/></svg>'
   };
 
+  // Seletor múltiplo com busca (usado para escolher várias UTs)
+  // opcoes: [[valor, texto]]; valores: array de valores marcados; onChange(array) ao aplicar
+  U.multiSelect = function (host, { opcoes, valores = [], todos = 'Todas', rotuloPlural = 'selecionadas', onChange, id }) {
+    let marcados = new Set(valores.map(String));
+    const rotulo = () => {
+      if (!marcados.size) return todos;
+      if (marcados.size === 1) { const o = opcoes.find(([v]) => String(v) === [...marcados][0]); return o ? o[1] : todos; }
+      return `${marcados.size} ${rotuloPlural}`;
+    };
+    host.classList.add('ms');
+    host.innerHTML = `<button type="button" class="ms-btn" ${id ? `id="${id}"` : ''} aria-haspopup="listbox" aria-expanded="false"><span class="ms-rot"></span><i class="ms-seta"></i></button>
+      <div class="ms-painel hidden" role="listbox" aria-multiselectable="true">
+        <input class="ms-busca" type="search" placeholder="Buscar…" aria-label="Buscar">
+        <div class="ms-acoes"><button type="button" data-a="todos">Selecionar visíveis</button><button type="button" data-a="limpar">Limpar</button></div>
+        <div class="ms-lista">${opcoes.map(([v, t]) => `<label data-n="${U.esc(U.norm(t + ' ' + v))}"><input type="checkbox" value="${U.esc(v)}"><span>${U.esc(t)}</span></label>`).join('')}</div>
+        <div class="ms-rodape"><span class="ms-cont"></span><button type="button" class="ms-ok">Aplicar</button></div>
+      </div>`;
+    const btn = host.querySelector('.ms-btn'), painel = host.querySelector('.ms-painel'), busca = host.querySelector('.ms-busca');
+    const caixas = [...host.querySelectorAll('.ms-lista input')];
+    const sinc = () => { caixas.forEach((c) => { c.checked = marcados.has(c.value); }); host.querySelector('.ms-rot').textContent = rotulo(); host.querySelector('.ms-cont').textContent = marcados.size ? `${marcados.size} selecionada(s)` : 'Nenhuma: mostra todas'; btn.classList.toggle('ativo', marcados.size > 0); };
+    let inicial = '';
+    const abrir = () => { inicial = [...marcados].sort().join(','); painel.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true'); busca.value = ''; filtrar(); setTimeout(() => busca.focus(), 0); document.addEventListener('mousedown', fora); };
+    const fechar = (aplicar = true) => {
+      if (painel.classList.contains('hidden')) return;
+      painel.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', fora);
+      if (aplicar && [...marcados].sort().join(',') !== inicial && onChange) onChange([...marcados]);
+    };
+    const fora = (e) => { if (!host.contains(e.target)) fechar(true); };
+    const filtrar = () => { const t = U.norm(busca.value); host.querySelectorAll('.ms-lista label').forEach((l) => { l.style.display = !t || l.dataset.n.includes(t) ? '' : 'none'; }); };
+    btn.onclick = () => (painel.classList.contains('hidden') ? abrir() : fechar(true));
+    busca.oninput = filtrar;
+    caixas.forEach((c) => c.onchange = () => { if (c.checked) marcados.add(c.value); else marcados.delete(c.value); sinc(); });
+    host.querySelector('[data-a="todos"]').onclick = () => { caixas.forEach((c) => { if (c.parentNode.style.display !== 'none') marcados.add(c.value); }); sinc(); };
+    host.querySelector('[data-a="limpar"]').onclick = () => { marcados.clear(); sinc(); };
+    host.querySelector('.ms-ok').onclick = () => fechar(true);
+    painel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { fechar(true); btn.focus(); } });
+    sinc();
+    return { get: () => [...marcados], set: (v) => { marcados = new Set((v || []).map(String)); sinc(); } };
+  };
+
   window.U = U;
 })();

@@ -214,7 +214,7 @@
     const uts = Object.entries(A.porUT).sort((a, b) => b[1].h - a[1].h).slice(0, 8).map(([f, v]) => `${App.nomeUT(+f)}: ${U.n1(v.h)} h`).join('; ');
     const just = Object.entries(A.porJust).sort((a, b) => b[1].n - a[1].n).slice(0, 8).map(([j, v]) => `${j}: ${v.n}`).join('; ');
     const reinc = Object.values(A.porColab).filter((p) => (p.catN['Falta injustificada'] || 0) >= 3).length;
-    return `Filtros: competência ${App.f.comp || 'todas'}, UT ${App.f.ut ? App.nomeUT(+App.f.ut) : 'todas'}, colaborador ${App.f.colab ? 'selecionado' : 'todos'}.
+    return `Filtros: competência ${App.f.comp || 'todas'}, escopo ${App.descreverEscopo()}, colaborador ${App.f.colab ? 'selecionado' : 'todos'}.
 Total: ${U.n1(A.totalH)} h de ausência, ${A.n} ocorrências, ${A.colabs.size} colaboradores, ${A.uts.size} UTs. Índice de absenteísmo: ${A.indice === null ? 'sem base' : U.n1(A.indice) + '%'} (meta ${META()}%).
 Por tipo: ${cats}.
 UTs com mais horas: ${uts}.

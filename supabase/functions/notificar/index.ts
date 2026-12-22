@@ -9,8 +9,8 @@
 //   SITE_URL         endereço do site, ex.: https://usuario.github.io/gestao-ausencias/
 //
 // Tipos de aviso:
-//   novo        → responsável recebe o plano criado (enviado por Célio/Tarso)
-//   lembrete    → responsável recebe um lembrete das pendências (Célio/Tarso)
+//   novo        → responsável recebe o plano criado (enviado por administradores ou GEOPs)
+//   lembrete    → responsável recebe um lembrete das pendências (administradores ou GEOPs)
 //   atualizacao → avisa a outra parte (responsável ↔ quem criou o plano)
 // O destinatário é sempre lido do banco: não é possível enviar para outro endereço.
 // =====================================================================
@@ -46,7 +46,7 @@ Deno.serve(async (req) => {
 
     let para: string, nomePara: string, assunto: string, intro: string;
     if (tipo === 'novo' || tipo === 'lembrete') {
-      if (!eu.gestor_planos) return json({ erro: 'Somente gestores enviam este aviso' }, 403);
+      if (!(eu.gestor_planos || eu.perfil === 'admin')) return json({ erro: 'Somente gestores enviam este aviso' }, 403);
       para = plano.responsavel_email; nomePara = plano.responsavel_nome;
       assunto = tipo === 'novo' ? `[Plano de Ação] Novo plano designado: ${plano.titulo}` : `[Plano de Ação] Lembrete de pendências: ${plano.titulo}`;
       intro = tipo === 'novo'
@@ -54,7 +54,7 @@ Deno.serve(async (req) => {
         : `${esc(eu.nome)} enviou um lembrete sobre as atividades pendentes deste plano.`;
     } else if (tipo === 'atualizacao') {
       const souResp = eu.email === plano.responsavel_email;
-      if (!souResp && !eu.gestor_planos) return json({ erro: 'Sem permissão' }, 403);
+      if (!souResp && !(eu.gestor_planos || eu.perfil === 'admin')) return json({ erro: 'Sem permissão' }, 403);
       para = souResp ? plano.criado_por : plano.responsavel_email;
       nomePara = souResp ? plano.criado_por_nome : plano.responsavel_nome;
       assunto = `[Plano de Ação] Atualização: ${plano.titulo} (${plano.status})`;

@@ -8,7 +8,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   let dados = { lista: [], trat: [] };
-  let est = { aba: 'abonados', cart: '', ut: '', periodo: '90', busca: '', verResolvidos: false, nivel: '' };
+  let est = { aba: 'abonados', geop: '', cart: '', ut: [], periodo: '90', busca: '', verResolvidos: false, nivel: '' };
 
   // ------------------------------------------------------------ utilidades
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${U.pad(d.getMonth() + 1)}-${U.pad(d.getDate())}`; };
@@ -44,12 +44,12 @@
 
   // ------------------------------------------------------------ preparação dos dados
   function filtrar() {
-    const cart = est.cart ? App.carteiras.find((c) => c.email === est.cart) : null;
-    const fs = cart ? new Set(cart.folhas.map(Number)) : null;
+    const fs = App.escopoDe(est.geop, est.cart);
+    const us = new Set((est.ut || []).map(String));
     const lim = est.periodo === 'todos' ? null : somaDias(hoje(), -Number(est.periodo));
     const q = U.norm(est.busca);
     return dados.lista.filter((a) =>
-      (!fs || fs.has(Number(a.id_folha))) && (!est.ut || String(a.id_folha) === String(est.ut)) &&
+      (!fs || fs.has(Number(a.id_folha))) && (!us.size || us.has(String(a.id_folha))) &&
       (!lim || (a.data_envio || '') >= lim) &&
       (!q || U.norm(a.paciente).includes(q) || String(a.cpf).includes(q.replace(/\D/g, '') || '§')));
   }
@@ -183,7 +183,10 @@
   function desenhar() {
     const lista = filtrar();
     const R = analisar(lista);
-    const utsCom = [...new Map(dados.lista.map((a) => [a.id_folha, a.nome_ut || App.nomeUT(a.id_folha)])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+    const escopo = App.escopoDe(est.geop, est.cart);
+    const utsCom = [...new Map(dados.lista.filter((a) => !escopo || escopo.has(Number(a.id_folha))).map((a) => [String(a.id_folha), a.nome_ut || App.nomeUT(a.id_folha)])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+    est.ut = (est.ut || []).filter((v) => utsCom.some(([f]) => f === String(v)));
+    const coords = App.coordsDoGeop(est.geop);
     const pendPrazo = R.alertasPrazo.filter((r) => !r.chamado).length;
     const pendAfast = R.pessoas.filter((p) => p.critico && !p.tratado).length;
     const pendRec = R.recusados.filter((r) => !r.resolvido && !r.trat).length;
@@ -196,8 +199,9 @@
         ${pendPrazo && pendAfast ? ' · ' : ''}
         ${pendAfast ? `<a href="#" data-ir="monitoramento"><b>${pendAfast}</b> colaborador(es) com afastamento que exige encaminhamento ao INSS</a>` : ''}</div>` : ''}
       <section class="filtros-planos card filtros-atest">
-        ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="aCart"><option value="">Todas</option>${App.listaCarteiras().map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
-        <label>UT<select id="aUT"><option value="">Todas as UTs</option>${utsCom.map(([f, n]) => `<option value="${f}">${U.esc(n)}</option>`).join('')}</select></label>
+        ${App.podeCarteira() && App.listaGeops().length ? `<label>GEOP<select id="aGeop"><option value="">Todos</option>${App.listaGeops().map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)}</option>`).join('')}</select></label>` : ''}
+        ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="aCart"><option value="">Todas</option>${coords.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
+        <div class="ms-rotulo"><span>UTs</span><div id="aUT" class="claro"></div></div>
         <label>Período (data de envio)<select id="aPer"><option value="30">Últimos 30 dias</option><option value="60">Últimos 60 dias</option><option value="90">Últimos 90 dias</option><option value="todos">Todo o período</option></select></label>
         <label class="cresce">Buscar colaborador<input id="aBusca" placeholder="Nome ou CPF" value="${U.esc(est.busca)}"></label>
         <span class="dica" style="align-self:center">Último envio importado: ${U.dataBR(ultimaEnvio)}</span>
@@ -217,8 +221,9 @@
       </div>
       <div id="painelAt"></div>`;
     const sel = (id, v, fn) => { const el = $(id); if (!el) return; el.value = v; el.onchange = (e) => { fn(e.target.value); desenhar(); }; };
-    sel('aCart', est.cart, (v) => { est.cart = v; est.ut = ''; });
-    sel('aUT', est.ut, (v) => { est.ut = v; });
+    sel('aGeop', est.geop, (v) => { est.geop = v; est.cart = ''; est.ut = []; });
+    sel('aCart', est.cart, (v) => { est.cart = v; est.ut = []; });
+    U.multiSelect($('aUT'), { opcoes: utsCom, valores: est.ut, todos: 'Todas as UTs', rotuloPlural: 'UTs selecionadas', id: 'aUTbtn', onChange: (v) => { est.ut = v; desenhar(); } });
     sel('aPer', est.periodo, (v) => { est.periodo = v; });
     $('aBusca').oninput = (e) => { est.busca = e.target.value; clearTimeout(desenhar._t); desenhar._t = setTimeout(() => { desenhar(); const b = $('aBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 350); };
     document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { est.aba = b.dataset.aba; desenhar(); });

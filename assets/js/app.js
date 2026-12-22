@@ -5,12 +5,13 @@
   const $ = (id) => document.getElementById(id);
   const App = {
     perfil: null, oc: [], hb: [], uts: [], utMap: {}, nomes: {}, carteiras: [],
-    f: { cart: '', comp: '', ut: '', colab: '', cat: '' },
+    f: { geop: '', cart: '', comp: '', ut: [], colab: '', cat: '' },
     ehAdmin() { return this.perfil && this.perfil.perfil === 'admin'; },
-    // filtro por usuário (carteira): administradores, Célio e Tarso
+    // filtros GEOP e carteira: administradores e GEOPs (Célio e Tarso)
     podeCarteira() { return this.perfil && (this.perfil.perfil === 'admin' || this.perfil.acesso_geral); },
-    // quem cria planos de ação: Célio e Tarso
-    ehGestor() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.gestor_planos; }
+    ehGeop() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.acesso_geral; },
+    // quem cria planos de ação: administradores e GEOPs
+    ehGestor() { return this.perfil && (this.perfil.perfil === 'admin' || !!this.perfil.gestor_planos); }
   };
   window.App = App;
 
@@ -47,18 +48,64 @@
   App.nomeColab = (id) => App.nomes[id] || 'RE ' + id;
 
   // ------------------------------------------------------------ filtros
-  // Carteiras do filtro: usuários sem acesso geral (coordenadores)
+  // GEOPs: usuários de acesso geral (Célio e Tarso). Carteiras: coordenadores.
+  App.listaGeops = () => App.carteiras.filter((c) => c.acesso_geral && c.perfil === 'usuario');
   App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.gestor_planos);
+  // UTs cujo GEOP (na planilha de UTs) é este usuário
+  App.utsGeopPlanilha = (email) => {
+    const g = App.carteiras.find((c) => c.email === email); if (!g) return new Set();
+    const al = (g.aliases || []).map((x) => String(x).toUpperCase().trim());
+    return new Set(App.uts.filter((t) => al.includes(String(t.geop || '').toUpperCase().trim())).map((t) => Number(t.id_folha)));
+  };
+  // GEOP de cada coordenador: o escolhido no cadastro ou, se vazio, o GEOP da maioria das UTs dele na planilha
+  App.geopDe = (c) => {
+    if (c.geop_email) return c.geop_email;
+    const cont = {};
+    for (const g of App.listaGeops()) { const ug = App.utsGeopPlanilha(g.email); cont[g.email] = c.folhas.filter((f) => ug.has(Number(f))).length; }
+    const m = Object.entries(cont).sort((x, y) => y[1] - x[1])[0];
+    return m && m[1] > 0 ? m[0] : null;
+  };
+  // Coordenadores associados ao GEOP
+  App.coordsDoGeop = (email) => (email ? App.listaCarteiras().filter((c) => App.geopDe(c) === email) : App.listaCarteiras());
+  // UTs do GEOP = UTs dos coordenadores associados a ele + UTs da planilha com esse GEOP que não têm coordenador cadastrado
+  App.folhasDoGeop = (email) => {
+    const s = new Set();
+    for (const c of App.coordsDoGeop(email)) c.folhas.forEach((f) => s.add(Number(f)));
+    const comCoord = new Set(App.listaCarteiras().flatMap((c) => c.folhas.map(Number)));
+    for (const f of App.utsGeopPlanilha(email)) if (!comCoord.has(f)) s.add(f);
+    return s;
+  };
+  // Escopo de UTs definido por GEOP e/ou carteira (null = sem restrição)
+  App.escopoDe = (geop, cart) => {
+    let s = null;
+    if (geop) s = App.folhasDoGeop(geop);
+    if (cart) { const c = App.carteiras.find((x) => x.email === cart); const fc = new Set((c ? c.folhas : []).map(Number)); s = s ? new Set([...s].filter((f) => fc.has(f))) : fc; }
+    return s;
+  };
   App.carteiraSel = () => App.f.cart ? App.carteiras.find((c) => c.email === App.f.cart) : null;
-  App.folhasCarteira = () => { const c = App.carteiraSel(); return c ? new Set(c.folhas.map(Number)) : null; };
+  App.geopSel = () => App.f.geop ? App.carteiras.find((c) => c.email === App.f.geop) : null;
+  App.folhasCarteira = () => App.escopoDe(App.f.geop, App.f.cart);
+  const utsSel = () => new Set((App.f.ut || []).map(String));
 
   App.montarFiltros = function () {
+    const pode = App.podeCarteira();
+    // GEOP
+    const bG = $('fGeopBloco');
+    if (bG) {
+      bG.classList.toggle('hidden', !pode || !App.listaGeops().length);
+      const el = $('fGeop');
+      el.innerHTML = '<option value="">Todos os GEOPs</option>' + App.listaGeops().map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)} (${App.coordsDoGeop(g.email).length} coord.)</option>`).join('');
+      el.value = App.listaGeops().some((g) => g.email === App.f.geop) ? App.f.geop : '';
+      App.f.geop = el.value;
+    }
+    // Carteira (só os coordenadores do GEOP escolhido)
     const bloco = $('fCartBloco');
     if (bloco) {
-      bloco.classList.toggle('hidden', !App.podeCarteira() || !App.listaCarteiras().length);
+      const lista = App.coordsDoGeop(App.f.geop);
+      bloco.classList.toggle('hidden', !pode || !App.listaCarteiras().length);
       const el = $('fCart');
-      el.innerHTML = '<option value="">Todas as carteiras</option>' + App.listaCarteiras().map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)} (${c.folhas.length} UT${c.folhas.length === 1 ? '' : 's'})</option>`).join('');
-      el.value = App.listaCarteiras().some((c) => c.email === App.f.cart) ? App.f.cart : '';
+      el.innerHTML = `<option value="">${App.f.geop ? 'Todas as carteiras do GEOP' : 'Todas as carteiras'}</option>` + lista.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)} (${c.folhas.length} UT${c.folhas.length === 1 ? '' : 's'})</option>`).join('');
+      el.value = lista.some((c) => c.email === App.f.cart) ? App.f.cart : '';
       App.f.cart = el.value;
     }
     const comps = [...new Set([...App.oc.map((o) => o.competencia), ...App.hb.map((h) => h.competencia)])].sort().reverse();
@@ -68,17 +115,20 @@
     };
     sel($('fComp'), comps.map((c) => [c, U.rotuloCompLongo(c)]), App.f.comp, 'Todas');
     App.f.comp = $('fComp').value;
+    // UTs (seleção múltipla)
     const fc = App.folhasCarteira();
     const folhas = [...new Set([...App.oc.map((o) => o.id_folha), ...App.hb.map((h) => h.id_folha), ...(fc ? [...fc] : [])])].filter((f) => !fc || fc.has(Number(f)));
-    sel($('fUT'), folhas.map((id) => [id, App.nomeUT(id)]).sort((a, b) => a[1].localeCompare(b[1])), App.f.ut, 'Todas as UTs');
-    App.f.ut = $('fUT').value;
+    const opts = folhas.map((id) => [String(id), App.nomeUT(id)]).sort((a, b) => a[1].localeCompare(b[1]));
+    App.f.ut = (App.f.ut || []).filter((v) => opts.some(([o]) => o === String(v)));
+    App.msUT = U.multiSelect($('fUT'), { opcoes: opts, valores: App.f.ut, todos: 'Todas as UTs', rotuloPlural: 'UTs selecionadas', id: 'fUTbtn',
+      onChange: (v) => { App.f.ut = v; App.montarColab(); App.render(); } });
     App.montarColab();
     sel($('fCat'), U.CATEGORIAS.filter((c) => App.oc.some((o) => o.categoria === c.id)).map((c) => [c.id, c.id]), App.f.cat, 'Todos');
     App.f.cat = $('fCat').value;
   };
   App.montarColab = function () {
-    const fc = App.folhasCarteira();
-    const base = App.oc.filter((o) => (!App.f.ut || String(o.id_folha) === String(App.f.ut)) && (!fc || fc.has(Number(o.id_folha))));
+    const fc = App.folhasCarteira(); const us = utsSel();
+    const base = App.oc.filter((o) => (!us.size || us.has(String(o.id_folha))) && (!fc || fc.has(Number(o.id_folha))));
     const ids = [...new Set(base.map((o) => o.id_contratado))];
     const opts = ids.map((id) => [id, App.nomeColab(id) + ' · RE ' + id]).sort((a, b) => a[1].localeCompare(b[1]));
     const el = $('fColab');
@@ -90,35 +140,46 @@
   App.filtrado = function (ignorar = {}) {
     const f = App.f;
     const fc = ignorar.cart ? null : (ignorar.folhas || App.folhasCarteira());
+    const us = utsSel();
     const oc = App.oc.filter((o) =>
       (!fc || fc.has(Number(o.id_folha))) &&
       (ignorar.comp || !f.comp || o.competencia === f.comp) &&
-      (!f.ut || String(o.id_folha) === String(f.ut)) &&
+      (!us.size || us.has(String(o.id_folha))) &&
       (!f.colab || String(o.id_contratado) === String(f.colab)) &&
       (!f.cat || o.categoria === f.cat));
     const hb = App.hb.filter((h) =>
       (!fc || fc.has(Number(h.id_folha))) &&
       (ignorar.comp || !f.comp || h.competencia === f.comp) &&
-      (!f.ut || String(h.id_folha) === String(f.ut)) &&
+      (!us.size || us.has(String(h.id_folha))) &&
       (!f.colab || String(h.id_contratado) === String(f.colab)));
     return { oc, hb };
   };
 
   App.definirFiltro = function (campo, valor) {
-    App.f[campo] = valor == null ? '' : String(valor);
-    if (campo === 'ut') { App.montarColab(); $('fUT').value = App.f.ut; }
+    if (campo === 'ut') { App.f.ut = valor == null || valor === '' ? [] : [String(valor)]; if (App.msUT) App.msUT.set(App.f.ut); App.montarColab(); }
+    else App.f[campo] = valor == null ? '' : String(valor);
     if (campo === 'colab') $('fColab').value = App.f.colab;
     App.render();
   };
 
   function ligarFiltros() {
-    $('fCart').addEventListener('change', (e) => { App.f.cart = e.target.value; App.f.ut = ''; App.f.colab = ''; App.montarFiltros(); App.render(); });
+    $('fGeop').addEventListener('change', (e) => { App.f.geop = e.target.value; App.f.cart = ''; App.f.ut = []; App.f.colab = ''; App.montarFiltros(); App.render(); });
+    $('fCart').addEventListener('change', (e) => { App.f.cart = e.target.value; App.f.ut = []; App.f.colab = ''; App.montarFiltros(); App.render(); });
     $('fComp').addEventListener('change', (e) => { App.f.comp = e.target.value; App.render(); });
-    $('fUT').addEventListener('change', (e) => { App.f.ut = e.target.value; App.montarColab(); App.render(); });
     $('fColab').addEventListener('change', (e) => { App.f.colab = e.target.value; App.render(); });
     $('fCat').addEventListener('change', (e) => { App.f.cat = e.target.value; App.render(); });
-    $('fLimpar').addEventListener('click', () => { App.f = { cart: '', comp: '', ut: '', colab: '', cat: '' }; App.montarFiltros(); App.render(); });
+    $('fLimpar').addEventListener('click', () => { App.f = { geop: '', cart: '', comp: '', ut: [], colab: '', cat: '' }; App.montarFiltros(); App.render(); });
   }
+
+  // Texto do escopo atual (cabeçalho e assistente)
+  App.descreverEscopo = function () {
+    const us = App.f.ut || [];
+    if (us.length === 1) return App.nomeUT(+us[0]);
+    if (us.length > 1) return `${us.length} UTs selecionadas`;
+    const cs = App.carteiraSel(); if (cs) return `Carteira de ${cs.nome} (${cs.folhas.length} UTs)`;
+    const g = App.geopSel(); if (g) return `GEOP ${g.nome} (${App.coordsDoGeop(g.email).length} coordenadores, ${App.folhasDoGeop(g.email).size} UTs)`;
+    return App.perfil.perfil === 'admin' || App.perfil.acesso_geral ? 'Todas as UTs' : App.uts.length + ' UT(s) sob sua responsabilidade';
+  };
 
   // ------------------------------------------------------------ layout
   function montarMenu() {
@@ -127,7 +188,7 @@
     let html = item('dashboard') + item('atestados') + item('sugestoes') + item('planos');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
     $('nav').innerHTML = html;
-    const tipo = p.perfil === 'admin' ? 'Administrador' : p.gestor_planos ? 'Gestor · acesso geral' : (p.acesso_geral ? 'Acesso geral' : 'Usuário');
+    const tipo = p.perfil === 'admin' ? 'Administrador' : p.acesso_geral ? 'GEOP' : 'Coordenador';
     const iniciais = String(p.nome || p.email).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
     $('usuario').innerHTML = `<span class="avatar" aria-hidden="true">${U.esc(iniciais)}</span><strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span>
       <div class="perfis"><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}</div><button id="sair" type="button">Sair</button>`;
@@ -139,9 +200,7 @@
     let t = 'Sem dados importados';
     if (comps.length === 1) t = 'Competência ' + U.rotuloCompLongo(comps[0]) + ' · ' + U.periodoComp(comps[0]);
     else if (comps.length > 1) t = 'Período: ' + U.rotuloCompLongo(comps[0]) + ' a ' + U.rotuloCompLongo(comps[comps.length - 1]);
-    const cs = App.carteiraSel();
-    const escopo = App.f.ut ? App.nomeUT(+App.f.ut) : cs ? `Carteira de ${cs.nome} (${cs.folhas.length} UTs)` : (App.perfil.perfil === 'admin' || App.perfil.acesso_geral ? 'Todas as UTs' : App.uts.length + ' UT(s) sob sua responsabilidade');
-    $('periodo').textContent = t + ' · ' + escopo;
+    $('periodo').textContent = t + ' · ' + App.descreverEscopo();
   };
 
   App.rota = 'dashboard';

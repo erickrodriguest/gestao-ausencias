@@ -87,7 +87,7 @@
       async importarHoras(id, linhas) { return ok(await sb.rpc('importar_horas', { p_importacao: id, p_linhas: linhas })); },
       async importarUTs(linhas) { return ok(await sb.rpc('importar_uts', { p_linhas: linhas })); },
       async salvarUsuario(u, novo) {
-        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos };
+        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos, geop_email: u.geop_email || null };
         if (novo) ok(await sb.from('usuarios').insert(reg)); else ok(await sb.from('usuarios').update(reg).eq('email', reg.email));
       },
       async definirAcessoUT(email, id_folha, ativo) {
@@ -108,7 +108,7 @@
       // ---------- carteiras (filtro por usuário) e plano de ação
       async carteiras() {
         const [us, uu] = await Promise.all([
-          ok(await sb.from('usuarios').select('email,nome,perfil,acesso_geral,ativo,gestor_planos').eq('perfil', 'usuario').eq('ativo', true).order('nome')),
+          ok(await sb.from('usuarios').select('*').eq('perfil', 'usuario').eq('ativo', true).order('nome')),
           todas('usuario_uts', 'email,id_folha,ativo', ['email', 'id_folha'])
         ]);
         return us.map((u) => ({ ...u, folhas: uu.filter((v) => v.email === u.email && v.ativo).map((v) => Number(v.id_folha)) }));
@@ -125,6 +125,9 @@
       async alterarStatusPlano(id, status, comentario) { return ok(await sb.rpc('alterar_status_plano', { p_plano: id, p_status: status, p_comentario: comentario || null })); },
       async comentarPlano(id, texto) { return ok(await sb.rpc('comentar_plano', { p_plano: id, p_texto: texto })); },
       async registrarNotificacao(id, para, meio) { return ok(await sb.rpc('registrar_notificacao', { p_plano: id, p_para: para, p_meio: meio })); },
+      async excluirUsuario(email, motivo) { return ok(await sb.rpc('excluir_usuario', { p_email: email, p_motivo: motivo || null })); },
+      async statusContas() { const { data, error } = await sb.rpc('status_contas'); if (error) { console.warn('status_contas indisponível', error); return []; } return data || []; },
+      async confirmarEmail(email) { return ok(await sb.rpc('confirmar_email_usuario', { p_email: email })); },
       async complementarOcorrencias(id, linhas) { return ok(await sb.rpc('complementar_ocorrencias', { p_importacao: id, p_linhas: linhas })); },
       async complementarHoras(id, linhas) { return ok(await sb.rpc('complementar_horas', { p_importacao: id, p_linhas: linhas })); },
       async importarAtestados(id, linhas) { return ok(await sb.rpc('importar_atestados', { p_importacao: id, p_linhas: linhas })); },
@@ -152,6 +155,20 @@
         st = { usuarios: S.usuarios, uts: S.uts, usuario_uts: [], contas: {}, importacoes: [], ocorrencias: {}, historico: [], horas: {}, nomes: {}, folhas: {}, duvidas: [] };
         recalc(st);
         salvar();
+      }
+      // atualização 5: associação coordenador → GEOP
+      if (!st.geopOk) {
+        const geops = st.usuarios.filter((u) => u.acesso_geral && u.perfil === 'usuario');
+        for (const u of st.usuarios) {
+          if (u.acesso_geral || u.perfil !== 'usuario' || u.geop_email) continue;
+          const cont = {};
+          for (const v of st.usuario_uts.filter((x) => x.email === u.email && x.ativo)) {
+            const t = st.uts.find((x) => x.id_folha === v.id_folha); const g = t && geops.find((gu) => (gu.aliases || []).includes(String(t.geop || '').toUpperCase().trim()));
+            if (g) cont[g.email] = (cont[g.email] || 0) + 1;
+          }
+          const melhor = Object.entries(cont).sort((a, b) => b[1] - a[1])[0]; if (melhor) u.geop_email = melhor[0];
+        }
+        st.geopOk = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
       }
       // atualização 2: plano de ação
       if (!st.planos) {
@@ -190,7 +207,7 @@
     const exigeAdmin = () => { if (!ehAdmin()) throw new Error('Apenas administradores podem realizar alterações.'); };
     const garantirUT = (id, nome) => { const s = carregar(); if (!s.uts.find((t) => t.id_folha === id)) s.uts.push({ id_folha: id, nome: nome || 'UT ' + id, status: 'NÃO MAPEADA' }); };
     const maisLongo = (a, b) => (String(b || '').length > String(a || '').length ? b : a);
-    const gestor = () => { const u = eu(); return !!(u && u.gestor_planos && u.perfil === 'usuario'); };
+    const gestor = () => { const u = eu(); return !!(u && (u.perfil === 'admin' || u.gestor_planos)); };
     const plano = (id) => { const p = carregar().planos.find((x) => x.id === Number(id)); if (!p) throw new Error('Plano não encontrado.'); return p; };
     const ativ = (id) => { for (const p of carregar().planos) { const a = p.atividades.find((x) => x.id === Number(id)); if (a) return { p, a }; } throw new Error('Atividade não encontrada.'); };
     const validarAtiv = (d, u, pz) => {
@@ -233,7 +250,7 @@
         s.contas[email] = { hash: await U.sha256(email + '|' + senha), criado: new Date().toISOString() };
         salvar(); sessionStorage.removeItem('gam_demo_recuperacao');
       },
-      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos } : null; },
+      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos || u.perfil === 'admin', geop_email: u.geop_email || null } : null; },
       async ocorrencias() {
         const v = visiveis(); const s = carregar();
         return Object.values(s.ocorrencias).filter((o) => !v || v.has(o.id_folha));
@@ -302,7 +319,7 @@
         exigeAdmin(); const s = carregar(); const email = u.email.toLowerCase();
         const atual = s.usuarios.find((x) => x.email === email);
         if (novo && atual) throw new Error('Este e-mail já está cadastrado.');
-        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos };
+        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos, geop_email: u.geop_email || null };
         if (atual) Object.assign(atual, reg); else s.usuarios.push(reg);
         salvar();
       },
@@ -321,14 +338,14 @@
         if (!geral()) throw new Error('Sem permissão.');
         const s = carregar();
         return s.usuarios.filter((u) => u.perfil === 'usuario' && u.ativo).sort((a, b) => a.nome.localeCompare(b.nome))
-          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos, folhas: s.usuario_uts.filter((v) => v.email === u.email && v.ativo).map((v) => v.id_folha) }));
+          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos, aliases: u.aliases || [], geop_email: u.geop_email || null, folhas: s.usuario_uts.filter((v) => v.email === u.email && v.ativo).map((v) => v.id_folha) }));
       },
       async planos() {
         const u = eu(); const s = carregar();
         return JSON.parse(JSON.stringify(s.planos.filter((p) => ehAdmin() || gestor() || p.responsavel_email === u.email))).reverse();
       },
       async criarPlano(p) {
-        const s = carregar(); if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem criar planos de ação.');
+        const s = carregar(); if (!gestor()) throw new Error('Apenas administradores e GEOPs podem criar planos de ação.');
         const resp = String(p.responsavel_email || '').toLowerCase();
         const ru = s.usuarios.find((x) => x.email === resp && x.ativo && x.perfil === 'usuario');
         if (!ru) throw new Error('Responsável inválido: o plano deve ser designado a um usuário ativo que não seja administrador.');
@@ -343,7 +360,7 @@
         s.planos.push(plano); reg(plano, null, 'criacao', `Plano criado e designado a ${ru.nome} com ${p.atividades.length} atividade(s).`); salvar(); return id;
       },
       async adicionarAtividade(pid, desc, urg, prazo) {
-        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem incluir atividades.');
+        if (!gestor()) throw new Error('Apenas administradores e GEOPs podem incluir atividades.');
         const p = plano(pid); if (['Concluído', 'Cancelado'].includes(p.status)) throw new Error('Reabra o plano antes de incluir atividades.');
         validarAtiv(desc, urg, prazo); const s = carregar();
         const a = { id: ++s.seq.ativ, plano_id: pid, ordem: p.atividades.length + 1, descricao: desc.trim(), urgencia: urg, prazo, status: 'Pendente', concluida_em: null, criado_em: new Date().toISOString() };
@@ -351,7 +368,7 @@
         reg(p, a.id, 'edicao', `Nova atividade: "${a.descricao}" · urgência ${urg} · prazo ${U.dataBR(prazo)}.`); salvar(); return a.id;
       },
       async editarAtividade(id, desc, urg, prazo, motivo) {
-        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem alterar urgência e prazo.');
+        if (!gestor()) throw new Error('Apenas administradores e GEOPs podem alterar urgência e prazo.');
         const { p, a } = ativ(id); validarAtiv(desc, urg, prazo); let m = '';
         if (a.urgencia !== urg) m += ` urgência ${a.urgencia} → ${urg};`;
         if (a.prazo !== prazo) m += ` prazo ${U.dataBR(a.prazo)} → ${U.dataBR(prazo)};`;
@@ -374,7 +391,7 @@
         salvar(); return p.status;
       },
       async alterarStatusPlano(pid, status, coment) {
-        if (!gestor()) throw new Error('Apenas Célio Neves e Tarso Lima podem encerrar ou reabrir planos.');
+        if (!gestor()) throw new Error('Apenas administradores e GEOPs podem encerrar ou reabrir planos.');
         const p = plano(pid); const ant = p.status; p.status = status;
         reg(p, null, 'status', `Plano: ${ant} → ${status}.${coment && coment.trim() ? ' ' + coment.trim() : ''}`); salvar();
       },
@@ -412,6 +429,21 @@
       },
       async atestados() { const v = visiveis(); return Object.values(carregar().atestados || {}).filter((a) => !v || v.has(a.id_folha)); },
       async tratativas() { const v = visiveis(); return (carregar().tratativas || []).filter((t) => !v || v.has(t.id_folha)); },
+      async excluirUsuario(email, motivo) {
+        exigeAdmin(); const s = carregar(); email = email.toLowerCase();
+        if (email === eu().email) throw new Error('Você não pode excluir o seu próprio usuário.');
+        const u = s.usuarios.find((x) => x.email === email); if (!u) throw new Error('Usuário não encontrado.');
+        if (u.perfil === 'admin' && !s.usuarios.some((x) => x.perfil === 'admin' && x.ativo && x.email !== email)) throw new Error('Não é possível excluir o último administrador ativo.');
+        s.excluidos = s.excluidos || [];
+        s.excluidos.push({ email, dados: { ...u, uts: s.usuario_uts.filter((v) => v.email === email && v.ativo).map((v) => v.id_folha) }, motivo: motivo || null, excluido_por: eu().email, excluido_em: new Date().toISOString() });
+        s.usuarios = s.usuarios.filter((x) => x.email !== email);
+        s.usuario_uts = s.usuario_uts.filter((x) => x.email !== email);
+        s.usuarios.forEach((x) => { if (x.geop_email === email) x.geop_email = null; });
+        delete s.contas[email]; salvar();
+        return { excluido: true, conta_login_removida: true };
+      },
+      async statusContas() { exigeAdmin(); const s = carregar(); return s.usuarios.map((u) => ({ email: u.email, cadastrado: !!s.contas[u.email], confirmado: !!s.contas[u.email], ultimo_acesso: null })); },
+      async confirmarEmail() { return true; },
       async registrarTratativa(tipo, referencia, id_folha, protocolo, texto) {
         const s = carregar(); const v = visiveis(); const u = eu();
         if (v && !v.has(Number(id_folha))) throw new Error('Você não tem acesso a esta UT.');

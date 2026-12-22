@@ -209,20 +209,39 @@
   }
 
   // ------------------------------------------------------------ usuários e UTs
+  const tipoUsuario = (u) => u.perfil === 'admin' ? 'Administrador' : u.acesso_geral ? 'GEOP' : 'Coordenador';
+  const casaAlias = (t, aliases) => { const a = (aliases || []).map((x) => String(x).toUpperCase().trim()); return a.includes(String(t.geop || '').toUpperCase().trim()) || a.includes(String(t.coordenador || '').toUpperCase().trim()); };
+
   async function acessos() {
     $('conteudo').innerHTML = '<div class="carregando"><div class="giro"></div>Carregando…</div>';
-    const [usuarios, vinc, uts] = await Promise.all([DB.usuarios(), DB.usuarioUts(), DB.uts()]);
+    const [usuarios, vinc, uts, contas] = await Promise.all([DB.usuarios(), DB.usuarioUts(), DB.uts(), DB.statusContas ? DB.statusContas().catch(() => []) : []]);
     const qtd = (e) => vinc.filter((v) => v.email === e && v.ativo).length;
+    const conta = (e) => contas.find((c) => c.email === e);
+    const geops = usuarios.filter((u) => u.perfil === 'usuario' && u.acesso_geral);
+    const nomeDe = (e) => (usuarios.find((u) => u.email === e) || { nome: e }).nome;
+    const situacaoConta = (u) => {
+      const c = conta(u.email);
+      if (!c || c.cadastrado === null || c.cadastrado === undefined) return '';
+      if (!c.cadastrado) return '<span class="tag tag-cinza" title="Ainda não criou a senha em Primeiro acesso">sem primeiro acesso</span>';
+      if (!c.confirmado) return `<span class="tag tag-alerta" title="Criou a senha mas não confirmou o e-mail">e-mail não confirmado</span> <button class="btn btn-linha btn-mini" type="button" data-confirmar="${U.esc(u.email)}">Liberar acesso</button>`;
+      return '';
+    };
     $('acoes').innerHTML = '<button class="btn btn-primario btn-peq" id="btnNovo" type="button">+ Novo usuário</button>';
     $('conteudo').innerHTML = `
       <section class="card">
-        <div class="card-topo"><div><h3>Usuários autorizados</h3><div class="ajuda">Somente estes e-mails conseguem criar senha no primeiro acesso. Usuários não são excluídos: desative-os quando necessário.</div></div></div>
+        <div class="card-topo"><div><h3>Usuários autorizados</h3><div class="ajuda">Somente estes e-mails conseguem criar senha no primeiro acesso. Para retirar o acesso temporariamente, desative; para remover de vez, use “Excluir” (fica registrado no histórico de exclusões).</div></div></div>
         <div class="tabela-wrap" style="max-height:none"><table class="t"><thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Acesso</th><th class="num">UTs</th><th>Situação</th><th></th></tr></thead><tbody>
-        ${usuarios.map((u) => `<tr><td style="font-weight:500">${U.esc(u.nome)}</td><td>${U.esc(u.email)}</td><td>${u.perfil === 'admin' ? 'Administrador' : 'Usuário'}</td>
-          <td>${u.perfil === 'admin' || u.acesso_geral ? '<span class="tag">Geral (todas as UTs)</span>' : '<span class="tag">Por UT</span>'}${u.gestor_planos ? '<span class="tag">Gestor de planos</span>' : ''}</td>
-          <td class="num">${u.perfil === 'admin' || u.acesso_geral ? 'todas' : qtd(u.email)}</td><td>${u.ativo ? 'Ativo' : '<span style="color:#c62828">Inativo</span>'}</td>
-          <td style="text-align:right"><button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button></td></tr>`).join('')}
+        ${usuarios.map((u) => {
+          const semUT = u.perfil === 'usuario' && !u.acesso_geral && !qtd(u.email);
+          return `<tr${semUT && u.ativo ? ' class="linha-alerta"' : ''}><td style="font-weight:500">${U.esc(u.nome)}</td><td>${U.esc(u.email)}</td><td>${tipoUsuario(u)}</td>
+          <td>${u.perfil === 'admin' ? '<span class="tag">Total</span>' : u.acesso_geral ? '<span class="tag">GEOP · todas as UTs</span>' : `<span class="tag">Por UT</span>${u.geop_email ? `<span class="tag tag-cinza">GEOP: ${U.esc(nomeDe(u.geop_email).split(' ')[0])}</span>` : ''}`}${u.perfil === 'usuario' && u.gestor_planos ? '<span class="tag">Cria planos</span>' : ''}</td>
+          <td class="num">${u.perfil === 'admin' || u.acesso_geral ? 'todas' : semUT ? '<b style="color:#c62828" title="Sem UT vinculada: este usuário entra mas não vê dados">0 ⚠</b>' : qtd(u.email)}</td>
+          <td>${u.ativo ? 'Ativo' : '<span style="color:#c62828">Inativo</span>'} ${situacaoConta(u)}</td>
+          <td style="text-align:right;white-space:nowrap"><button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button>
+            ${u.email !== App.perfil.email ? `<button class="btn btn-perigo btn-peq" data-excluir="${U.esc(u.email)}" type="button">Excluir</button>` : ''}</td></tr>`;
+        }).join('')}
         </tbody></table></div>
+        ${usuarios.some((u) => u.ativo && u.perfil === 'usuario' && !u.acesso_geral && !qtd(u.email)) ? '<div class="msg msg-erro" style="margin:10px 0 0">Há usuário(s) sem nenhuma UT vinculada (marcados com ⚠). Eles conseguem entrar, mas não veem dados. Clique em “Editar” e marque as UTs ou informe o nome dele como aparece na planilha de UTs.</div>' : ''}
       </section>
       <section class="card">
         <div class="card-topo"><div><h3>Unidades de Trabalho</h3><div class="ajuda">${uts.length} UTs · fonte: planilha "Relação UTs Gerencia CH e TL" e relatórios importados</div></div>
@@ -230,11 +249,15 @@
         <div id="resUT"></div>
         <div class="tabela-wrap"><table class="t"><thead><tr><th>Id Folha</th><th>UT</th><th>Status</th><th>GEOP</th><th>Coordenador</th><th>Usuários com acesso</th></tr></thead><tbody>
         ${uts.sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((t) => `<tr><td>${t.id_folha}</td><td style="font-weight:500">${U.esc(t.nome)}</td><td>${U.esc(t.status || '')}</td><td>${U.esc(t.geop || '')}</td><td>${U.esc(t.coordenador || '')}</td>
-          <td>${vinc.filter((v) => v.id_folha === t.id_folha && v.ativo).map((v) => `<span class="tag">${U.esc((usuarios.find((u) => u.email === v.email) || { nome: v.email }).nome)}</span>`).join('') || '<span style="color:#8a8a8a;font-size:12px">somente acesso geral</span>'}</td></tr>`).join('')}
+          <td>${vinc.filter((v) => Number(v.id_folha) === Number(t.id_folha) && v.ativo).map((v) => `<span class="tag">${U.esc(nomeDe(v.email))}</span>`).join('') || '<span style="color:#8a8a8a;font-size:12px">somente administradores e GEOPs</span>'}</td></tr>`).join('')}
         </tbody></table></div>
       </section>`;
-    $('btnNovo').onclick = () => editar(null, uts, vinc);
-    document.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => editar(usuarios.find((u) => u.email === b.dataset.edit), uts, vinc));
+    $('btnNovo').onclick = () => editar(null, uts, vinc, geops);
+    document.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => editar(usuarios.find((u) => u.email === b.dataset.edit), uts, vinc, geops));
+    document.querySelectorAll('[data-excluir]').forEach((b) => b.onclick = () => excluir(usuarios.find((u) => u.email === b.dataset.excluir), qtd(b.dataset.excluir)));
+    document.querySelectorAll('[data-confirmar]').forEach((b) => b.onclick = async () => {
+      try { await DB.confirmarEmail(b.dataset.confirmar); U.toast('Acesso liberado: o usuário já pode entrar com a senha que criou.'); acessos(); } catch (e) { U.toast(e.message, true); }
+    });
     $('btnRecalc').onclick = async () => { try { const n = await DB.recalcularAcessos(); U.toast(n + ' novo(s) vínculo(s) criado(s).'); acessos(); } catch (e) { U.toast(e.message, true); } };
     $('arqUT').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -249,10 +272,32 @@
     };
   }
 
-  function editar(u, uts, vinc) {
+  // Exclusão definitiva de usuário (somente administradores)
+  function excluir(u, nUts) {
+    if (!u) return;
+    Planos.dialogo({
+      titulo: 'Excluir usuário', ok: 'Excluir definitivamente',
+      corpo: `<div class="msg msg-erro" style="margin:0 0 10px">Esta ação remove <b>${U.esc(u.nome)}</b> (${U.esc(u.email)}) da lista de autorizados${nUts ? ` e os vínculos com ${nUts} UT(s)` : ''}. A pessoa perde o acesso imediatamente.</div>
+        <p style="font-size:13px;margin:0 0 8px">Nada mais é apagado: relatórios, ocorrências, atestados e planos de ação continuam guardados, com o nome da pessoa. A exclusão fica registrada com data, motivo e quem a fez.</p>
+        <p style="font-size:13px;margin:0 0 8px">Se a ideia for só suspender o acesso por um tempo, prefira <b>Editar → desmarcar “Usuário ativo”</b>.</p>
+        <div class="campo"><label for="xMot">Motivo (opcional)</label><input id="xMot" maxlength="200" placeholder="Ex.: desligamento, mudança de área"></div>
+        <div class="campo"><label for="xConf">Para confirmar, digite o e-mail do usuário</label><input id="xConf" autocomplete="off" placeholder="${U.esc(u.email)}"></div>`,
+      acao: async () => {
+        const conf = document.getElementById('xConf').value.trim().toLowerCase();
+        if (conf !== u.email) throw new Error('O e-mail digitado não confere.');
+        const r = await DB.excluirUsuario(u.email, document.getElementById('xMot').value.trim());
+        U.toast(r && r.conta_login_removida === false ? 'Usuário excluído. O acesso já está bloqueado.' : 'Usuário excluído.');
+        await App.carregarDados(); acessos();
+      },
+    });
+    const okb = document.querySelector('.dlg [data-ok]'); if (okb) okb.classList.add('btn-perigo');
+    const mot = document.getElementById('xMot'); if (mot) mot.focus();
+  }
+
+  function editar(u, uts, vinc, geops = []) {
     const novo = !u;
-    u = u || { email: '', nome: '', perfil: 'usuario', acesso_geral: false, ativo: true, aliases: [] };
-    const meus = new Set(vinc.filter((v) => v.email === u.email && v.ativo).map((v) => v.id_folha));
+    u = u || { email: '', nome: '', perfil: 'usuario', acesso_geral: false, ativo: true, aliases: [], geop_email: null };
+    const meus = new Set(vinc.filter((v) => v.email === u.email && v.ativo).map((v) => Number(v.id_folha)));
     const fundo = document.createElement('div'); fundo.className = 'fundo-modal';
     fundo.innerHTML = `<div class="drawer" role="dialog" aria-modal="true">
       <button class="fechar" type="button" aria-label="Fechar">×</button>
@@ -260,21 +305,44 @@
       <div id="mEdit" class="hidden"></div>
       <div class="campo"><label>E-mail</label><input id="eEmail" value="${U.esc(u.email)}" ${novo ? '' : 'disabled'} placeholder="nome@manserv.com.br"></div>
       <div class="campo"><label>Nome</label><input id="eNome" value="${U.esc(u.nome)}"></div>
-      <div class="campo"><label>Perfil</label><select id="ePerfil"><option value="usuario">Usuário (somente leitura)</option><option value="admin">Administrador (pode alterar dados)</option></select></div>
-      <label class="chk"><input type="checkbox" id="eGeral" ${u.acesso_geral ? 'checked' : ''}> Acesso geral (vê todas as UTs)</label>
+      <div class="campo"><label>Perfil</label><select id="ePerfil"><option value="usuario">Usuário (consulta e acompanha os próprios planos)</option><option value="admin">Administrador (acesso total, altera dados e cria planos)</option></select></div>
+      <label class="chk"><input type="checkbox" id="eGeral" ${u.acesso_geral ? 'checked' : ''}> GEOP (vê todas as UTs, usa os filtros GEOP e Carteira e cria planos de ação)</label>
       <label class="chk"><input type="checkbox" id="eAtivo" ${u.ativo ? 'checked' : ''}> Usuário ativo</label>
-      <label class="chk"><input type="checkbox" id="eGestor" ${u.gestor_planos ? 'checked' : ''}> Gestor de planos de ação (cria planos e define urgências e prazos)</label>
-      <div class="campo"><label>Nomes na planilha de UTs (GEOP/COORDENADOR)</label><input id="eAlias" value="${U.esc((u.aliases || []).join('; '))}" placeholder="Ex.: LUANA SOUZA; LUANA CARMO"><span class="dica">Separe por ponto e vírgula. Usados para vincular as UTs automaticamente.</span></div>
-      <div id="blocoUT"><label style="font-weight:500;font-size:13px">UTs sob responsabilidade (${meus.size})</label>
+      <label class="chk" id="blocoGestor"><input type="checkbox" id="eGestor" ${u.gestor_planos ? 'checked' : ''}> Pode criar planos de ação (define urgências e prazos)</label>
+      <div class="campo" id="blocoGeop"><label>GEOP responsável por este coordenador</label><select id="eGeop"><option value="">Automático (pelo GEOP das UTs na planilha)</option>${geops.filter((g) => g.email !== u.email).map((g) => `<option value="${U.esc(g.email)}">${U.esc(g.nome)}</option>`).join('')}</select>
+        <span class="dica">Define em qual GEOP este coordenador aparece no filtro “GEOP”.</span></div>
+      <div class="campo"><label>Nomes na planilha de UTs (GEOP/COORDENADOR)</label><input id="eAlias" value="${U.esc((u.aliases || []).join('; '))}" placeholder="Ex.: LUANA SOUZA; LUANA CARMO"><span class="dica" id="eAliasDica">Separe por ponto e vírgula. As UTs com esse nome na coluna GEOP ou COORDENADOR são vinculadas automaticamente ao salvar. Se a pessoa não está na planilha, deixe em branco e marque as UTs abaixo.</span></div>
+      <div id="blocoUT"><label style="font-weight:500;font-size:13px">UTs sob responsabilidade (<span id="eQtd">${meus.size}</span>)</label>
         <input id="eBusca" placeholder="Filtrar UTs" style="width:100%;margin:6px 0;border:1px solid #d4d4d4;border-radius:4px;padding:7px 10px">
-        <div class="lista-uts" id="eUTs">${uts.sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((t) => `<label data-n="${U.esc(U.norm(t.nome + ' ' + t.id_folha))}"><input type="checkbox" value="${t.id_folha}" ${meus.has(t.id_folha) ? 'checked' : ''}><span>${U.esc(t.nome)}<br><small>${t.id_folha} · Coord.: ${U.esc(t.coordenador || '-')}</small></span></label>`).join('')}</div></div>
+        <div class="lista-uts" id="eUTs">${uts.sort((a, b) => String(a.nome).localeCompare(String(b.nome))).map((t) => `<label data-n="${U.esc(U.norm(t.nome + ' ' + t.id_folha + ' ' + (t.coordenador || '') + ' ' + (t.geop || '')))}"><input type="checkbox" value="${Number(t.id_folha)}" ${meus.has(Number(t.id_folha)) ? 'checked' : ''}><span>${U.esc(t.nome)}<br><small>${t.id_folha} · Coord.: ${U.esc(t.coordenador || '-')} · GEOP: ${U.esc(t.geop || '-')}</small></span></label>`).join('')}</div></div>
+      <div id="eAviso"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:auto;padding-top:12px"><button class="btn btn-linha" type="button" id="eCanc">Cancelar</button><button class="btn btn-primario" type="button" id="eSalvar">Salvar</button></div>
     </div>`;
     document.body.appendChild(fundo);
     const q = (id) => fundo.querySelector('#' + id);
     q('ePerfil').value = u.perfil;
-    const alternar = () => { q('blocoUT').style.opacity = q('eGeral').checked || q('ePerfil').value === 'admin' ? .45 : 1; };
-    q('eGeral').onchange = alternar; q('ePerfil').onchange = alternar; alternar();
+    q('eGeop').value = u.geop_email || '';
+    const aliasesDigitados = () => q('eAlias').value.split(';').map((x) => x.trim().toUpperCase()).filter(Boolean);
+    const porAlias = () => { const al = aliasesDigitados(); return al.length ? uts.filter((t) => casaAlias(t, al)).map((t) => Number(t.id_folha)) : []; };
+    const marcadosAgora = () => new Set([...q('eUTs').querySelectorAll('input:checked')].map((i) => Number(i.value)));
+    const porUT = () => q('ePerfil').value === 'usuario' && !q('eGeral').checked;
+    const atualizar = () => {
+      q('blocoUT').style.opacity = porUT() ? 1 : .45;
+      q('blocoGeop').style.display = porUT() ? '' : 'none';
+      q('blocoGestor').style.display = q('ePerfil').value === 'admin' ? 'none' : '';
+      if (q('eGeral').checked && q('ePerfil').value === 'usuario') q('eGestor').checked = true;
+      const pa = porAlias(); const tot = new Set([...marcadosAgora(), ...pa]);
+      q('eQtd').textContent = tot.size;
+      q('eAliasDica').innerHTML = aliasesDigitados().length
+        ? (pa.length ? `<b style="color:#2e7d32">${pa.length} UT(s) encontradas na planilha com esse nome</b> — serão vinculadas ao salvar.` : '<b style="color:#c62828">Nenhuma UT da planilha tem esse nome.</b> Confira a grafia ou marque as UTs manualmente abaixo.')
+        : 'Separe por ponto e vírgula. As UTs com esse nome na coluna GEOP ou COORDENADOR são vinculadas automaticamente ao salvar. Se a pessoa não está na planilha, deixe em branco e marque as UTs abaixo.';
+      q('eAviso').innerHTML = porUT() && q('eAtivo').checked && !tot.size
+        ? '<div class="msg msg-erro" style="margin:10px 0 0">Atenção: este usuário ficará <b>sem nenhuma UT</b> e não verá dados. Marque ao menos uma UT acima, informe o nome dele como aparece na planilha, ou marque “GEOP” se ele deve ver todas.</div>' : '';
+    };
+    ['eGeral', 'ePerfil', 'eAtivo'].forEach((id) => q(id).addEventListener('change', atualizar));
+    q('eAlias').addEventListener('input', atualizar);
+    q('eUTs').addEventListener('change', atualizar);
+    atualizar();
     q('eBusca').oninput = () => { const t = U.norm(q('eBusca').value); q('eUTs').querySelectorAll('label').forEach((l) => l.style.display = !t || l.dataset.n.includes(t) ? '' : 'none'); };
     const fechar = () => fundo.remove();
     fundo.querySelector('.fechar').onclick = fechar; q('eCanc').onclick = fechar;
@@ -283,17 +351,24 @@
       const email = q('eEmail').value.trim().toLowerCase();
       if (!U.emailValido(email)) return U.msg(q('mEdit'), 'erro', 'Informe um e-mail @manserv.com.br válido.');
       if (!q('eNome').value.trim()) return U.msg(q('mEdit'), 'erro', 'Informe o nome.');
-      const reg = { email, nome: q('eNome').value.trim(), perfil: q('ePerfil').value, acesso_geral: q('eGeral').checked, ativo: q('eAtivo').checked, gestor_planos: q('eGestor').checked && q('ePerfil').value === 'usuario',
-        aliases: q('eAlias').value.split(';').map((s) => s.trim().toUpperCase()).filter(Boolean) };
+      const perfil = q('ePerfil').value;
+      const reg = { email, nome: q('eNome').value.trim(), perfil, acesso_geral: q('eGeral').checked && perfil === 'usuario', ativo: q('eAtivo').checked,
+        gestor_planos: perfil === 'usuario' && (q('eGestor').checked || q('eGeral').checked),
+        geop_email: porUT() ? (q('eGeop').value || null) : null,
+        aliases: aliasesDigitados() };
       q('eSalvar').disabled = true;
       try {
         await DB.salvarUsuario(reg, novo);
-        const marcados = new Set([...q('eUTs').querySelectorAll('input:checked')].map((i) => +i.value));
+        const marcados = marcadosAgora();
         for (const t of uts) {
-          const antes = meus.has(t.id_folha), depois = marcados.has(t.id_folha);
-          if (antes !== depois) await DB.definirAcessoUT(email, t.id_folha, depois);
+          const id = Number(t.id_folha);
+          const antes = meus.has(id), depois = marcados.has(id);
+          if (antes !== depois) await DB.definirAcessoUT(email, id, depois);
         }
-        U.toast('Usuário salvo.'); fechar(); acessos();
+        // aplica na hora os nomes da planilha (antes só valia ao importar a relação de UTs)
+        let n = 0; if (reg.aliases.length && porUT()) n = await DB.recalcularAcessos();
+        U.toast(n ? `Usuário salvo. ${n} UT(s) vinculada(s) pelo nome na planilha.` : 'Usuário salvo.');
+        fechar(); await App.carregarDados(); acessos();
       } catch (e) { U.msg(q('mEdit'), 'erro', e.message); q('eSalvar').disabled = false; }
     };
   }

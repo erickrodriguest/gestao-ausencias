@@ -1,7 +1,7 @@
 # Gestão de Ausências · Manserv
 
-> 🆕 **Atualizações:** se o site já está publicado, siga os guias **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)** (Plano de Ação), **[ATUALIZACAO-3.md](ATUALIZACAO-3.md)** (correção do índice) e **[ATUALIZACAO-4.md](ATUALIZACAO-4.md)** (Atestados Manserv Med, APDATA x SIG e novo visual).
-> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também `supabase/03_plano_acao.sql` e `supabase/04_atestados.sql`, nessa ordem, depois do `02_seed.sql`.
+> 🆕 **Atualizações:** se o site já está publicado, siga os guias **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)** (Plano de Ação), **[ATUALIZACAO-3.md](ATUALIZACAO-3.md)** (correção do índice), **[ATUALIZACAO-4.md](ATUALIZACAO-4.md)** (Atestados Manserv Med, APDATA x SIG e novo visual) e **[ATUALIZACAO-5.md](ATUALIZACAO-5.md)** (excluir usuários, perfil GEOP, várias UTs e planos pelos administradores).
+> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também `supabase/03_plano_acao.sql`, `supabase/04_atestados.sql` e `supabase/05_usuarios_geop.sql`, nessa ordem, depois do `02_seed.sql`.
 
 ## Guia de instalação passo a passo (para quem nunca fez isso)
 
@@ -381,7 +381,7 @@ Use isto para corrigir o `config.js` ou mudar a meta de absenteísmo, sem precis
 | # | Requisito | Como foi implementado |
 |---|-----------|----------------------|
 | 1 | Perfis usuário e administrador | Tabela `usuarios` (campo `perfil`). O menu e as permissões do banco mudam conforme o perfil. |
-| 1.1 | Célio e Tarso com acesso geral | `acesso_geral = true`. |
+| 1.1 | Célio e Tarso com acesso geral (perfil GEOP) | `acesso_geral = true`. |
 | 2 | Login, primeiro acesso e esqueci a senha | Páginas `index.html`, `primeiro-acesso.html`, `esqueci-senha.html` e `redefinir-senha.html`. |
 | 2 | Somente os e-mails autorizados | Um gatilho no banco bloqueia o cadastro de e-mails que não estejam na lista. |
 | 3 | Administradores | Camila Mendes e Erick Rodrigues. |
@@ -437,6 +437,7 @@ supabase/01_schema.sql       Estrutura do banco e regras de segurança
 supabase/02_seed.sql         Usuários autorizados e UTs
 supabase/03_plano_acao.sql   Atualização 2: carteiras e Plano de Ação
 supabase/04_atestados.sql    Atualização 4: atestados (Manserv Med) e APDATA x SIG
+supabase/05_usuarios_geop.sql  Atualização 5: exclusão de usuários, GEOP, planos pelos administradores
 supabase/functions/notificar E-mails automáticos do Plano de Ação (opcional)
 supabase/functions/assistente  Assistente com IA (opcional)
 ```

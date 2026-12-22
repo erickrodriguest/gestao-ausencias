@@ -1,10 +1,10 @@
 // =====================================================================
 // Plano de Ação
-//  • Gestores (Célio e Tarso): criam planos, definem urgência e prazo,
+//  • Gestores (administradores e GEOPs Célio e Tarso): criam planos, definem urgência e prazo,
 //    acompanham, validam e enviam lembretes. Recebem "casos sugeridos"
 //    calculados a partir dos dados de cada carteira.
 //  • Responsáveis (coordenadores): acompanham e atualizam as atividades.
-//  • Administradores: consulta de todos os planos (somente leitura).
+//  • Administradores: também criam e gerenciam planos (atualização 5).
 // =====================================================================
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -122,7 +122,7 @@
     }
     const r = resumo(planos);
     const kpi = (v, rot, d, alerta) => `<div class="kpi"><div class="v" ${alerta ? 'style="color:#9c3022"' : ''}>${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
-    const papel = G ? 'Você pode criar planos, definir urgências e prazos e validar a conclusão.'
+    const papel = G ? (App.ehAdmin() ? 'Como administrador, você vê todos os planos e também pode criar planos, definir urgências e prazos e validar a conclusão.' : 'Você pode criar planos, definir urgências e prazos e validar a conclusão.')
       : App.ehAdmin() ? 'Consulta de todos os planos (somente leitura).'
         : 'Planos designados a você. Atualize o andamento de cada atividade.';
     cont.innerHTML = `
@@ -314,7 +314,7 @@
   function renderCasos() {
     const comps = [...new Set(App.oc.map((o) => o.competencia))].sort().reverse();
     if (estado.compCasos === null) estado.compCasos = comps[0] || '';
-    const carts = App.listaCarteiras();
+    const carts = App.coordsDoGeop(App.f.geop);
     const blocos = carts.map((c) => {
       const fs = new Set(c.folhas.map(Number));
       const oc = App.oc.filter((o) => fs.has(Number(o.id_folha)) && (!estado.compCasos || o.competencia === estado.compCasos));
@@ -326,7 +326,7 @@
     }).sort((a, b) => b.peso - a.peso);
     $('painelPlanos').innerHTML = `
       <section class="card">
-        <div class="card-topo"><div><h3>Casos sugeridos por carteira</h3><div class="ajuda">O sistema analisa as ausências das UTs de cada coordenador e aponta situações que pedem um plano de ação. Clique em “Criar plano” para abrir um plano já preenchido com diagnóstico, atividades, urgências e prazos sugeridos, que você pode ajustar.</div></div>
+        <div class="card-topo"><div><h3>Casos sugeridos por carteira</h3><div class="ajuda">${App.geopSel() ? `Mostrando as carteiras do GEOP <b>${U.esc(App.geopSel().nome)}</b> (filtro do topo). ` : ''}O sistema analisa as ausências das UTs de cada coordenador e aponta situações que pedem um plano de ação. Clique em “Criar plano” para abrir um plano já preenchido com diagnóstico, atividades, urgências e prazos sugeridos, que você pode ajustar.</div></div>
           <label class="ferr" style="align-items:center;gap:6px;font-size:13px">Competência <select id="compCasos" style="border:1px solid #d4d4d4;border-radius:4px;padding:5px 8px"><option value="">Todas</option>${comps.map((x) => `<option value="${x}">${U.rotuloCompLongo(x)}</option>`).join('')}</select></label></div>
         ${!carts.length ? '<div class="vazio">Nenhuma carteira encontrada. Confira se o arquivo 03_plano_acao.sql foi executado e se os coordenadores têm UTs vinculadas.</div>' : ''}
         <div class="carteiras">${blocos.map(({ c, A, casos, ativos }) => `
