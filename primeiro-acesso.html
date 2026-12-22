@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#232323">
 <title>Primeiro acesso · Gestão de Ausências · Manserv</title>
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/css/style.css?v=6">
+<link rel="stylesheet" href="assets/css/style.css?v=7">
 </head>
 <body data-pagina="primeiro" class="pg-auth">
 <main class="auth">
@@ -36,10 +36,11 @@
       <div id="selo-demo" class="selo-demo hidden">MODO DEMONSTRAÇÃO</div>
       <a class="voltar" href="index.html">← Voltar para o login</a>
       <h2>Primeiro acesso</h2>
-      <p class="sub">Cadastre sua senha. O acesso é liberado apenas para os e-mails autorizados pela administração.</p>
+      <p class="sub">Informe seu e-mail, o <b>código de acesso</b> enviado pela administração e crie sua senha. O acesso é liberado na hora.</p>
       <div id="msg" class="hidden" role="alert"></div>
       <form id="form" novalidate>
         <div class="campo"><label for="email">E-mail corporativo</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg><input id="email" type="email" autocomplete="username" inputmode="email" placeholder="nome.sobrenome@manserv.com.br" required></div></div>
+        <div class="campo"><label for="codigo">Código de acesso</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7a4 4 0 1 1-3.5 6L4 20.5V17h3v-3h3l1.5-1.5"/></svg><input id="codigo" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="Ex.: K7PM-2XQA" maxlength="12"></div><span class="dica-auth">Recebido da administração (Camila Mendes ou Erick Rodrigues). Vale 7 dias e também serve para trocar a senha.</span></div>
         <div class="campo"><label for="senha">Crie uma senha</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5zM12 14v3"/></svg><input id="senha" type="password" autocomplete="new-password" required></div></div>
         <div class="campo"><label for="senha2">Confirme a senha</label><div class="entrada"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10V7a6 6 0 0 1 12 0v3M5 10h14v11H5zM12 14v3"/></svg><input id="senha2" type="password" autocomplete="new-password" required></div><div class="caps hidden" id="caps">Caps Lock está ativado</div><ul class="regras-senha" id="regras" aria-live="polite"><li data-r="tam">Mínimo de 8 caracteres</li><li data-r="letra">Pelo menos uma letra</li><li data-r="num">Pelo menos um número</li><li data-r="igual">As duas senhas iguais</li></ul></div>
         <button class="btn btn-primario btn-bloco btn-grande" type="submit">Cadastrar senha</button>
@@ -51,9 +52,9 @@
 </main>
 <script src="assets/js/config.js"></script>
 <script src="assets/vendor/supabase.js"></script>
-<script src="assets/js/seed.js?v=6"></script>
-<script src="assets/js/util.js?v=6"></script>
-<script src="assets/js/db.js?v=6"></script>
-<script src="assets/js/auth.js?v=6"></script>
+<script src="assets/js/seed.js?v=7"></script>
+<script src="assets/js/util.js?v=7"></script>
+<script src="assets/js/db.js?v=7"></script>
+<script src="assets/js/auth.js?v=7"></script>
 </body>
 </html>

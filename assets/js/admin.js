@@ -228,7 +228,9 @@
 
   async function acessos() {
     $('conteudo').innerHTML = '<div class="carregando"><div class="giro"></div>Carregando…</div>';
-    const [usuarios, vinc, uts, contas] = await Promise.all([DB.usuarios(), DB.usuarioUts(), DB.uts(), DB.statusContas ? DB.statusContas().catch(() => []) : []]);
+    const [usuarios, vinc, uts, contas, codigos] = await Promise.all([DB.usuarios(), DB.usuarioUts(), DB.uts(), DB.statusContas ? DB.statusContas().catch(() => []) : [],
+      DB.codigosPendentes ? DB.codigosPendentes().catch(() => []) : []]);
+    const codigoDe = (e) => codigos.find((c) => c.email === e && !c.usado_em && String(c.expira_em) > new Date().toISOString());
     const qtd = (e) => vinc.filter((v) => v.email === e && v.ativo).length;
     const conta = (e) => contas.find((c) => c.email === e);
     const geops = usuarios.filter((u) => u.perfil === 'usuario' && u.geop);
@@ -238,7 +240,7 @@
     const situacaoConta = (u) => {
       const c = conta(u.email);
       if (!c || c.cadastrado === null || c.cadastrado === undefined) return '';
-      if (!c.cadastrado) return '<span class="tag tag-cinza" title="Ainda não criou a senha em Primeiro acesso">sem primeiro acesso</span>';
+      if (!c.cadastrado) return codigoDe(u.email) ? `<span class="tag tag-cinza" title="Código gerado, aguardando o Primeiro acesso">código enviado · vale até ${U.dataBR(String(codigoDe(u.email).expira_em).slice(0, 10))}</span>` : '<span class="tag tag-cinza" title="Ainda não criou a senha em Primeiro acesso">sem primeiro acesso</span>';
       if (!c.confirmado) return `<span class="tag tag-alerta" title="Criou a senha mas não confirmou o e-mail">e-mail não confirmado</span> <button class="btn btn-linha btn-mini" type="button" data-confirmar="${U.esc(u.email)}">Liberar acesso</button>`;
       return '';
     };
@@ -254,7 +256,7 @@
           <td>${u.perfil === 'admin' ? '<span class="tag">Total</span>' : u.acesso_geral ? '<span class="tag">Todas as UTs</span>' : u.geop ? '<span class="tag">Carteira do GEOP</span>' : `<span class="tag">Por UT</span>${gs.map((x) => `<span class="tag tag-cinza" title="UTs deste coordenador na carteira do GEOP">GEOP ${U.esc(x.g.nome.split(' ')[0])}: ${x.n} UT${x.n > 1 ? 's' : ''}</span>`).join('')}`}${u.perfil === 'usuario' && (u.gestor_planos || u.geop) ? '<span class="tag">Cria planos</span>' : ''}</td>
           <td class="num">${u.perfil === 'admin' || u.acesso_geral ? 'todas' : semUT ? '<b style="color:#c62828" title="Sem UT vinculada: este usuário entra mas não vê dados">0 ⚠</b>' : qtd(u.email)}</td>
           <td>${u.ativo ? 'Ativo' : '<span style="color:#c62828">Inativo</span>'} ${situacaoConta(u)}</td>
-          <td style="text-align:right;white-space:nowrap"><button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button>
+          <td style="text-align:right;white-space:nowrap">${u.email !== App.perfil.email && u.ativo ? `<button class="btn btn-linha btn-peq" data-codigo="${U.esc(u.email)}" type="button" title="Gera um código para o primeiro acesso ou para trocar a senha, sem depender de e-mail">Código de acesso</button> ` : ''}<button class="btn btn-linha btn-peq" data-edit="${U.esc(u.email)}" type="button">Editar</button>
             ${u.email !== App.perfil.email ? `<button class="btn btn-perigo btn-peq" data-excluir="${U.esc(u.email)}" type="button">Excluir</button>` : ''}</td></tr>`;
         }).join('')}
         </tbody></table></div>
@@ -272,6 +274,7 @@
     $('btnNovo').onclick = () => editar(null, uts, vinc, geops);
     document.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => editar(usuarios.find((u) => u.email === b.dataset.edit), uts, vinc, geops));
     document.querySelectorAll('[data-excluir]').forEach((b) => b.onclick = () => excluir(usuarios.find((u) => u.email === b.dataset.excluir), qtd(b.dataset.excluir)));
+    document.querySelectorAll('[data-codigo]').forEach((b) => b.onclick = () => mostrarCodigo(usuarios.find((u) => u.email === b.dataset.codigo)));
     document.querySelectorAll('[data-confirmar]').forEach((b) => b.onclick = async () => {
       try { await DB.confirmarEmail(b.dataset.confirmar); U.toast('Acesso liberado: o usuário já pode entrar com a senha que criou.'); acessos(); } catch (e) { U.toast(e.message, true); }
     });
@@ -287,6 +290,28 @@
         await App.carregarDados(); acessos();
       } catch (err) { $('resUT').innerHTML = `<div class="msg msg-erro">${U.esc(err.message)}</div>`; }
     };
+  }
+
+  // Código de acesso: libera o primeiro acesso (ou troca de senha) sem depender de e-mail
+  async function mostrarCodigo(u, novo) {
+    if (!u) return;
+    let cod;
+    try { cod = await DB.gerarCodigoAcesso(u.email); }
+    catch (e) { U.toast(/function|gerar_codigo/i.test(e.message) ? 'Rode o arquivo 08_acesso_por_codigo.sql no Supabase para usar os códigos de acesso.' : e.message, true); return; }
+    const site = location.href.replace(/app\.html.*$/, '');
+    const texto = `Olá, ${String(u.nome).split(' ')[0]}! Seu acesso à Gestão de Ausências da Manserv está liberado.\n1) Abra ${site}primeiro-acesso.html\n2) Informe seu e-mail (${u.email}) e o código ${cod}\n3) Crie sua senha. O código vale 7 dias e só pode ser usado uma vez.`;
+    Planos.dialogo({
+      titulo: novo ? 'Usuário salvo · código de acesso' : 'Código de acesso',
+      ok: 'Fechar', cancelar: 'Copiar mensagem',
+      corpo: `<p style="font-size:13.5px;margin:0 0 6px">Envie este código para <b>${U.esc(u.nome)}</b> (Teams, WhatsApp ou e-mail). Com ele, a pessoa cria a senha em <b>Primeiro acesso</b> e entra na hora, sem e-mail de confirmação.</p>
+        <div class="codigo-acesso" id="codTxt">${U.esc(cod)}</div>
+        <textarea class="msg-copiar" id="codMsg" rows="5" readonly>${U.esc(texto)}</textarea>
+        <p class="dica" style="margin:6px 0 0">Vale 7 dias e uma única vez. Gerar outro código cancela o anterior. Também serve para quem esqueceu a senha.</p>`,
+      acao: async () => {}
+    });
+    const x = document.querySelector('.dlg [data-x]');
+    if (x) x.onclick = async () => { try { await navigator.clipboard.writeText(texto); U.toast('Mensagem copiada.'); } catch (e) { document.getElementById('codMsg').select(); document.execCommand('copy'); U.toast('Mensagem copiada.'); } };
+    acessos();
   }
 
   // Exclusão definitiva de usuário (somente administradores)
@@ -384,7 +409,8 @@
         // aplica na hora os nomes da planilha (antes só valia ao importar a relação de UTs)
         let n = 0; if (reg.aliases.length && porUT()) n = await DB.recalcularAcessos();
         U.toast(n ? `Usuário salvo. ${n} UT(s) vinculada(s) pelo nome na planilha.` : 'Usuário salvo.');
-        fechar(); await App.carregarDados(); acessos();
+        fechar(); await App.carregarDados(); await acessos();
+        if (novo && reg.ativo) mostrarCodigo(reg, true);
       } catch (e) { U.msg(q('mEdit'), 'erro', e.message); q('eSalvar').disabled = false; }
     };
   }

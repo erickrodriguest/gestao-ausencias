@@ -11,7 +11,9 @@ insert into public.usuarios (email,nome,perfil,acesso_geral,aliases) values
   ('luana.carmo@manserv.com.br','Luana Carmo','usuario',false,array['LUANA SOUZA','LUANA CARMO']::text[]),
   ('vitor.p.ferreira@manserv.com.br','Vitor Ferreira','usuario',false,array['VITOR PAULA','VITOR FERREIRA']::text[]),
   ('camila.mendes@manserv.com.br','Camila Mendes','admin',true,array[]::text[]),
-  ('erick.rodrigues@manserv.com.br','Erick Rodrigues','admin',true,array[]::text[])
+  ('erick.rodrigues@manserv.com.br','Erick Rodrigues','admin',true,array[]::text[]),
+  ('thamiris.andrade@manserv.com.br','Thamiris Andrade','usuario',false,array[]::text[]),
+  ('rayssa.lourenco@manserv.com.br','Rayssa Lourenço','usuario',false,array[]::text[])
 on conflict (email) do update set nome=excluded.nome, perfil=excluded.perfil, acesso_geral=excluded.acesso_geral, aliases=excluded.aliases;
 insert into public.uts (id_folha,codigo_ut,nome,coligada,status,geop,coordenador,supervisor,administrativo) values
   (70689001,'14070689001','ANGLO AMERICAN-SERV-SÃO JOÃO DA BARRA','LSI ADMINISTRACAO E SERVICOS S/A','ATIVA','TARSO LIMA','JAYNE SOARES','LUIZ NUNES','GEOVANNA OLIVEIRA'),

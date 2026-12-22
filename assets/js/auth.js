@@ -47,7 +47,7 @@
       if (!senha) return U.msg(msg, 'erro', 'Informe sua senha.');
       const txt = botao.textContent; ocupado(true, 'Entrando…'); U.msg(msg);
       try { await DB.entrar(email, senha); location.replace('app.html'); }
-      catch (err) { U.msg(msg, 'erro', err.message); ocupado(false, txt); }
+      catch (err) { U.msg(msg, 'erro', err.message + ' Ainda não tem senha ou não consegue entrar? Peça um código de acesso à administração e use "Primeiro acesso".'); ocupado(false, txt); }
     });
   }
 
@@ -55,15 +55,39 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = $('email').value.trim().toLowerCase(), s1 = $('senha').value, s2 = $('senha2').value;
+      const codigo = ($('codigo') ? $('codigo').value : '').trim();
       if (!U.emailValido(email)) return U.msg(msg, 'erro', 'Informe seu e-mail corporativo (@manserv.com.br).');
       if (!U.senhaValida(s1)) return U.msg(msg, 'erro', 'A senha precisa ter pelo menos 8 caracteres, com letras e números.');
       if (s1 !== s2) return U.msg(msg, 'erro', 'As senhas não conferem.');
       const txt = botao.textContent; ocupado(true, 'Verificando…'); U.msg(msg);
       try {
+        if (codigo) {
+          // Caminho principal: código da administração → conta liberada na hora, sem e-mail
+          const st = await DB.ativarAcesso(email, codigo, s1);
+          const M = {
+            nao_autorizado: 'Este e-mail não está autorizado. Confira se digitou certo ou procure a administração (Camila Mendes ou Erick Rodrigues).',
+            sem_codigo: 'Não há código válido para este e-mail (ele já foi usado ou não foi gerado). Peça um novo código à administração.',
+            codigo_invalido: 'Código incorreto. Confira as letras e números (sem a letra O e sem o número 1/0 confundidos).',
+            codigo_expirado: 'Este código venceu (vale 7 dias). Peça um novo código à administração.',
+            codigo_bloqueado: 'Código bloqueado após 5 tentativas erradas. Peça um novo código à administração.',
+            senha_fraca: 'A senha precisa ter pelo menos 8 caracteres, com letras e números.',
+            erro_conta: 'Não foi possível criar a conta agora. Avise a administração (veja o guia da Atualização 7, plano B).'
+          };
+          if (st !== 'ok') { U.msg(msg, 'erro', M[st] || 'Não foi possível concluir: ' + st); return ocupado(false, txt); }
+          U.msg(msg, 'ok', 'Acesso liberado! Entrando…');
+          try { await DB.entrar(email, s1); location.replace('app.html'); }
+          catch (e2) { U.msg(msg, 'ok', 'Acesso liberado! Entre com seu e-mail e a senha que você criou.'); setTimeout(() => location.replace('index.html'), 1800); }
+          return;
+        }
         if (!(await DB.emailAutorizado(email))) { U.msg(msg, 'erro', 'Este e-mail não está autorizado a acessar a plataforma. Procure a administração (Camila Mendes ou Erick Rodrigues).'); return ocupado(false, txt); }
-        const r = await DB.primeiroAcesso(email, s1);
-        if (r.status === 'existente') U.msg(msg, 'info', 'Este e-mail já possui cadastro. Use "Esqueci a senha" se não lembrar a senha.');
-        else if (r.status === 'confirmar') { U.msg(msg, 'ok', 'Cadastro realizado! Enviamos um link de confirmação para ' + email + '. Abra o e-mail e clique no link para ativar seu acesso.'); form.reset(); }
+        let r;
+        try { r = await DB.primeiroAcesso(email, s1); }
+        catch (e1) {
+          if (/sending|send|mail|rate|limit/i.test(e1.message || '')) throw new Error('Não foi possível enviar o e-mail de confirmação. Peça à administração um código de acesso e preencha o campo "Código de acesso".');
+          throw e1;
+        }
+        if (r.status === 'existente') U.msg(msg, 'info', 'Este e-mail já possui cadastro. Se não lembrar a senha ou não conseguir entrar, peça um código de acesso à administração e preencha o campo "Código de acesso".');
+        else if (r.status === 'confirmar') { U.msg(msg, 'ok', 'Cadastro realizado! Enviamos um link de confirmação para ' + email + '. Se o e-mail não chegar em alguns minutos, peça um código de acesso à administração.'); form.reset(); }
         else { U.msg(msg, 'ok', 'Senha cadastrada! Redirecionando para o login…'); setTimeout(() => location.replace('index.html'), 1500); }
       } catch (err) { U.msg(msg, 'erro', err.message || 'Não foi possível concluir o cadastro.'); }
       ocupado(false, txt);

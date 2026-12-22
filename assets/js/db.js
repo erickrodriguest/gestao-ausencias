@@ -51,6 +51,9 @@
       async sair() { await sb.auth.signOut(); },
       async sessao() { const { data } = await sb.auth.getSession(); return data.session ? { email: data.session.user.email } : null; },
       async emailAutorizado(email) { return ok(await sb.rpc('email_autorizado', { p_email: email })); },
+      async ativarAcesso(email, codigo, senha) { return ok(await sb.rpc('ativar_acesso', { p_email: email.trim().toLowerCase(), p_codigo: codigo, p_senha: senha })); },
+      async gerarCodigoAcesso(email) { return ok(await sb.rpc('gerar_codigo_acesso', { p_email: email })); },
+      async codigosPendentes() { const { data, error } = await sb.rpc('codigos_pendentes'); if (error) return []; return data || []; },
       async primeiroAcesso(email, senha) {
         const { data, error } = await sb.auth.signUp({ email: email.trim().toLowerCase(), password: senha, options: { emailRedirectTo: base + 'index.html?confirmado=1' } });
         if (error) {
@@ -199,6 +202,14 @@
         st.med = st.med || { n: [], d: [], b: [], r: [], arq: {}, seq: { n: 0, d: 0, b: 0, r: 0 } };
         st.v6 = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
       }
+      // atualização 7: novos usuários autorizados
+      if (!st.v7) {
+        const novos = [{ email: 'thamiris.andrade@manserv.com.br', nome: 'Thamiris Andrade', perfil: 'usuario', acesso_geral: false, ativo: true, aliases: [] },
+          { email: 'rayssa.lourenco@manserv.com.br', nome: 'Rayssa Lourenço', perfil: 'usuario', acesso_geral: false, ativo: true, aliases: [] }];
+        for (const u of novos) if (!st.usuarios.find((x) => x.email === u.email)) st.usuarios.push(u);
+        for (const f of [70793000, 70793001, 70764000]) if (!st.usuario_uts.find((x) => x.email === 'rayssa.lourenco@manserv.com.br' && x.id_folha === f)) st.usuario_uts.push({ email: 'rayssa.lourenco@manserv.com.br', id_folha: f, ativo: true, origem: 'manual' });
+        st.v7 = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
+      }
       // atualização 2: plano de ação
       if (!st.planos) {
         st.planos = []; st.seq = { plano: 0, ativ: 0, reg: 0 };
@@ -282,6 +293,25 @@
       async sair() { sessionStorage.removeItem(SESS); },
       async sessao() { return sessao(); },
       async emailAutorizado(email) { return !!carregar().usuarios.find((u) => u.email === email.trim().toLowerCase() && u.ativo); },
+      async ativarAcesso(email, codigo, senha) {
+        email = email.trim().toLowerCase(); const s = carregar(); s.codigos = s.codigos || {};
+        if (!s.usuarios.find((u) => u.email === email && u.ativo)) return 'nao_autorizado';
+        const c = s.codigos[email]; if (!c || c.usado) return 'sem_codigo';
+        if (c.tentativas >= 5) return 'codigo_bloqueado';
+        if (c.expira < new Date().toISOString()) return 'codigo_expirado';
+        if (c.hash !== await U.sha256(String(codigo).toUpperCase().replace(/[^A-Z0-9]/g, ''))) { c.tentativas++; salvar(); return 'codigo_invalido'; }
+        if (!U.senhaValida(senha)) return 'senha_fraca';
+        s.contas[email] = { hash: await U.sha256(email + '|' + senha), criado: new Date().toISOString() }; c.usado = true; salvar();
+        return 'ok';
+      },
+      async gerarCodigoAcesso(email) {
+        exigeAdmin(); const s = carregar(); s.codigos = s.codigos || {};
+        if (!s.usuarios.find((u) => u.email === email && u.ativo)) throw new Error('Usuário não cadastrado ou inativo.');
+        const alf = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const b = crypto.getRandomValues(new Uint8Array(8)); const cod = [...b].map((x) => alf[x % 32]).join('');
+        s.codigos[email] = { hash: await U.sha256(cod), expira: new Date(Date.now() + 7 * 864e5).toISOString(), tentativas: 0, usado: false }; salvar();
+        return cod.slice(0, 4) + '-' + cod.slice(4);
+      },
+      async codigosPendentes() { const s = carregar(); return Object.entries(s.codigos || {}).map(([email, c]) => ({ email, expira_em: c.expira, usado_em: c.usado ? 'x' : null })); },
       async primeiroAcesso(email, senha) {
         email = email.trim().toLowerCase();
         const s = carregar();

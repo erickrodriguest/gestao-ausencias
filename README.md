@@ -1,7 +1,7 @@
 # Gestão de Ausências · Manserv
 
-> 🆕 **Atualizações:** se o site já está publicado, siga os guias **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)** (Plano de Ação), **[ATUALIZACAO-3.md](ATUALIZACAO-3.md)** (correção do índice), **[ATUALIZACAO-4.md](ATUALIZACAO-4.md)** (Atestados Manserv Med, APDATA x SIG e novo visual), **[ATUALIZACAO-5.md](ATUALIZACAO-5.md)** (excluir usuários, perfil GEOP, várias UTs e planos pelos administradores) e **[ATUALIZACAO-6.md](ATUALIZACAO-6.md)** (medidas disciplinares, GEOP por carteira e correção de usuários sem dados).
-> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também `supabase/03_plano_acao.sql`, `supabase/04_atestados.sql`, `supabase/05_usuarios_geop.sql`, `supabase/06_medidas_geop_desempenho.sql` e `supabase/07_agendar_emails.sql` (este último depois de configurar os e-mails), nessa ordem, depois do `02_seed.sql`.
+> 🆕 **Atualizações:** se o site já está publicado, siga os guias **[ATUALIZACAO-2.md](ATUALIZACAO-2.md)** (Plano de Ação), **[ATUALIZACAO-3.md](ATUALIZACAO-3.md)** (correção do índice), **[ATUALIZACAO-4.md](ATUALIZACAO-4.md)** (Atestados Manserv Med, APDATA x SIG e novo visual), **[ATUALIZACAO-5.md](ATUALIZACAO-5.md)** (excluir usuários, perfil GEOP, várias UTs e planos pelos administradores), **[ATUALIZACAO-6.md](ATUALIZACAO-6.md)** (medidas disciplinares, GEOP por carteira e correção de usuários sem dados) e **[ATUALIZACAO-7.md](ATUALIZACAO-7.md)** (código de acesso para usuários novos).
+> Em uma **instalação nova**, faça este guia e, na Parte 2, rode também `supabase/03_plano_acao.sql`, `supabase/04_atestados.sql`, `supabase/05_usuarios_geop.sql`, `supabase/06_medidas_geop_desempenho.sql`, `supabase/08_acesso_por_codigo.sql` e `supabase/07_agendar_emails.sql` (este último depois de configurar os e-mails), nessa ordem, depois do `02_seed.sql`.
 
 ## Guia de instalação passo a passo (para quem nunca fez isso)
 
@@ -440,6 +440,7 @@ supabase/04_atestados.sql    Atualização 4: atestados (Manserv Med) e APDATA x
 supabase/05_usuarios_geop.sql  Atualização 5: exclusão de usuários, GEOP, planos pelos administradores
 supabase/06_medidas_geop_desempenho.sql  Atualização 6: medidas disciplinares, GEOP por carteira, desempenho
 supabase/07_agendar_emails.sql  Atualização 6: lembrete diário e relatório semanal por e-mail
+supabase/08_acesso_por_codigo.sql  Atualização 7: código de acesso (primeiro acesso sem e-mail)
 supabase/functions/medidas-avisos  e-mails das medidas disciplinares
 supabase/functions/ler-documento   leitura de fotos/digitalizações por IA (opcional)
 supabase/functions/notificar E-mails automáticos do Plano de Ação (opcional)
