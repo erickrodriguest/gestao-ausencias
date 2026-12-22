@@ -515,3 +515,9 @@ grant execute on function public.registrar_documento_medida(bigint, text, text, 
 grant execute on function public.confirmar_medida_manual(bigint, bigint, text) to authenticated;
 grant execute on function public.comentar_medida(bigint, text) to authenticated;
 grant execute on function public.ve_tudo(), public.minhas_folhas(), public.eh_geop(), public.usuarios_visiveis() to authenticated;
+
+-- Remove do histórico a "medida sugerida" gravada nas notificações já geradas
+-- (a escolha da medida é do gestor ao lançar)
+update public.medidas_registros
+   set texto = regexp_replace(texto, '\s*Medida sugerida:.*$', '')
+ where tipo = 'criacao' and texto like '%Medida sugerida:%';

@@ -152,7 +152,7 @@
           <small>${U.dataBR(String(d.enviado_em).slice(0, 10))} · ${U.esc(nomeU(d.enviado_por))} · ${U.esc((d.leitura && d.leitura.metodo) || '')}</small>
           <small>${U.esc((d.leitura && d.leitura.resumo) || (d.confirmado ? 'Confirmado' : ''))}</small></div></div>`).join('')}` : ''}
       </div>
-      <div><h4>Histórico</h4><ul class="linha-tempo">${regsDe(n.id).map((r) => `<li><b>${U.esc(r.autor_nome || 'Sistema')}</b> · ${U.dataBR(String(r.criado_em).slice(0, 10))} ${String(r.criado_em).slice(11, 16)}<br>${U.esc(r.texto || '')}</li>`).join('')}</ul>
+      <div><h4>Histórico</h4><ul class="linha-tempo">${regsDe(n.id).map((r) => `<li><b>${U.esc(r.autor_nome || 'Sistema')}</b> · ${U.dataBR(String(r.criado_em).slice(0, 10))} ${String(r.criado_em).slice(11, 16)}<br>${U.esc(String(r.texto || '').replace(/\s*Medida sugerida:.*$/s, ''))}</li>`).join('')}</ul>
         <div class="comentar"><input data-com="${n.id}" placeholder="Escrever um comentário"><button class="btn btn-linha btn-mini" type="button" data-comentar="${n.id}">Comentar</button></div></div>
     </div></td></tr>`;
 

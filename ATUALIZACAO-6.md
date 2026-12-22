@@ -99,6 +99,8 @@ Se a leitura falhar por qualquer motivo, o site agora mostra a mensagem de erro 
 >
 > ⚠️ Rode antes o 05, se ainda não rodou. Pode rodar o 06 mais de uma vez sem problema.
 
+> **Já rodou o 06 antes?** Rode de novo a versão deste pacote. Ela tira a "medida sugerida" do histórico das notificações que já foram geradas. Nada é apagado nem duplicado.
+
 ## PARTE B · Site no GitHub (5 min)
 
 1. Descompacte **atualizacao-6-medidas-disciplinares.zip**.
