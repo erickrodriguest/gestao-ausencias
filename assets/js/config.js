@@ -7,8 +7,8 @@
 //
 //  EXEMPLO de como deve ficar depois de preenchido:
 //
-//    ENDERECO_SUPABASE: 'https://kuwhfhikkinfexpqkiff.supabase.co',
-//    CHAVE_PUBLICA_SUPABASE: 'sb_publishable_FvopNl5s5TawuvUCtJ7UMw_xgVhQnhx',
+//    ENDERECO_SUPABASE: 'https://abcdefghijklmnop.supabase.co',
+//    CHAVE_PUBLICA_SUPABASE: 'sb_publishable_AbCdEf123456...',
 //
 //  CUIDADOS:
 //   • Mantenha as aspas simples ' no começo e no fim de cada valor.
@@ -21,8 +21,8 @@
 // =====================================================================
 window.APP_CONFIG = {
 
-  ENDERECO_SUPABASE: 'COLE_AQUI_O_PROJECT_URL',            // <<< 1) Project URL
-  CHAVE_PUBLICA_SUPABASE: 'COLE_AQUI_A_PUBLISHABLE_KEY',   // <<< 2) Publishable key
+  ENDERECO_SUPABASE: 'https://kuwhfhikkinfexpqkiff.supabase.co',            // <<< 1) Project URL
+  CHAVE_PUBLICA_SUPABASE: 'sb_publishable_FvopNl5s5TawuvUCtJ7UMw_xgVhQnhx',   // <<< 2) Publishable key
 
   // ---- Ajustes opcionais (pode deixar como está) --------------------
   META_ABSENTEISMO: 3,          // meta de absenteísmo, em %
