@@ -9,18 +9,24 @@
 // =====================================================================
 (function () {
   const $ = (id) => document.getElementById(id);
-  const ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente'];
-  const COR = { 'Aberta': '#ff460a', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b' };
-  const MEDIDAS = ['Advertência escrita', 'Suspensão', 'Convocação formal de retorno'];
+  const ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente', 'Encaminhada ao Jurídico'];
+  const COR = { 'Aberta': '#ff460a', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Encaminhada ao Jurídico': '#19365b', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b' };
+  // Matriz de consequências Manserv (D-00348-0175.151) · faltas injustificadas (desídia)
+  const MATRIZ = { 1: ['A', 'Advertência verbal'], 2: ['B', 'Advertência escrita'], 3: ['B', 'Advertência escrita'], 4: ['C', 'Suspensão de 1 dia'], 5: ['D', 'Suspensão de 3 dias'], 6: ['E', 'Justa causa'] };
+  const ESCALA = [['A', 'Advertência verbal'], ['B', 'Advertência escrita'], ['C', 'Suspensão de 1 dia'], ['D', 'Suspensão de 3 dias'], ['E', 'Justa causa']];
+  const TELEGRAMAS = ['1º telegrama de convocação', '2º telegrama de convocação'];
+  const JUR = { 'Chamado pendente': ['Abrir chamado no Jurídico', '#b26a00'], 'Aguardando parecer': ['Aguardando parecer do Jurídico', '#19365b'], 'JC aprovada': ['JC aprovada', '#232323'], 'JC não aprovada': ['JC não aprovada', '#6b6b6b'] };
+  const juridicoPend = (n) => ['Chamado pendente', 'Aguardando parecer'].includes(n.juridico_status);
   let dados = null;
   let est = { aba: 'notificacoes', geop: '', cart: '', ut: [], comp: '', sit: 'abertas', busca: '', abertos: new Set() };
 
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${U.pad(d.getMonth() + 1)}-${U.pad(d.getDate())}`; };
   const atrasada = (n) => ABERTOS.includes(n.status) && n.prazo < hoje();
   const podeTratar = () => App.ehAdmin() || !App.ehGeop();
-  const medidaTxt = (m, dias) => (m ? m + (dias ? ` (${dias} dia${dias > 1 ? 's' : ''})` : '') : '-');
+  const medidaTxt = (m, dias) => (m ? m + (dias && !/dia/.test(m) ? ` (${dias} dia${dias > 1 ? 's' : ''})` : '') : '-');
+  const medidaOc = (x) => (x.ocorrencia ? `${x.ocorrencia}ª ocorrência · ` : '') + medidaTxt(x.medida_aplicada || x.medida, x.dias_suspensao);
   const nomeU = (e) => { if (App.perfil && e === App.perfil.email) return App.perfil.nome; const c = (App.carteiras || []).find((x) => x.email === e); return c ? c.nome : String(e || '').split('@')[0]; };
-  const situacao = (n) => `<span class="sit" style="--c:${COR[n.status] || '#555'}">${U.esc(n.status)}</span>${atrasada(n) ? ' <span class="sit" style="--c:#c62828">Atrasada</span>' : ''}`;
+  const situacao = (n) => `<span class="sit" style="--c:${COR[n.status] || '#555'}">${U.esc(n.status)}</span>${atrasada(n) ? ' <span class="sit" style="--c:#c62828">Atrasada</span>' : ''}${n.juridico_status ? ` <span class="sit" style="--c:${JUR[n.juridico_status][1]}" title="Etapa jurídica">${U.esc(JUR[n.juridico_status][0])}${n.chamado_numero ? ' · ' + U.esc(n.chamado_numero) : ''}</span>` : ''}`;
 
   async function carregar() { dados = await DB.medidas(); for (const n of dados.n) { n.competencia = String(n.competencia).slice(0, 10); n.datas = (n.datas || []).map((d) => String(d).slice(0, 10)); } return dados; }
 
@@ -28,7 +34,7 @@
     const b = $('badgeMedidas'); if (!b) return;
     try {
       const d = await DB.medidas();
-      const abertas = d.n.filter((n) => ABERTOS.includes(n.status));
+      const abertas = d.n.filter((n) => ABERTOS.includes(n.status) || juridicoPend(n));
       const n = podeTratar() && !App.ehAdmin() ? abertas.length : abertas.filter(atrasada).length;
       b.textContent = n; b.title = podeTratar() && !App.ehAdmin() ? `${n} notificação(ões) para tratar` : `${n} notificação(ões) atrasada(s)`;
       b.classList.toggle('hidden', !n);
@@ -45,7 +51,7 @@
       (!est.comp || String(n.competencia).slice(0, 10) === est.comp) &&
       (!q || U.norm(n.nome + ' ' + n.id_contratado + ' ' + (n.folha || '')).includes(q)) &&
       (ignorarSit || est.sit === 'todas' ||
-        (est.sit === 'abertas' && ABERTOS.includes(n.status)) || (est.sit === 'atrasadas' && atrasada(n)) || n.status === est.sit));
+        (est.sit === 'abertas' && (ABERTOS.includes(n.status) || juridicoPend(n))) || (est.sit === 'atrasadas' && atrasada(n)) || (est.sit === 'juridico' && juridicoPend(n)) || n.status === est.sit));
   }
 
   // ------------------------------------------------------------ página
@@ -60,16 +66,22 @@
       return;
     }
     if (App.ehAdmin()) {
-      $('acoes').innerHTML = `<button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnAvisar" type="button">Enviar avisos por e-mail</button>
+      $('acoes').innerHTML = `<button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnTeste" type="button">E-mail de teste</button>
+        <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnAvisar" type="button">Enviar avisos por e-mail</button>
         <button class="btn btn-primario btn-peq" id="btnGerar" type="button">Gerar notificações</button>`;
       $('btnGerar').onclick = async (e) => {
         e.target.disabled = true;
         try { const r = await DB.gerarMedidas(null); U.toast(`${r.novas} notificação(ões) nova(s), ${r.atualizadas} atualizada(s).`); await desenhar(true); atualizarBadge(); }
         catch (err) { U.toast(err.message, true); } finally { e.target.disabled = false; }
       };
+      $('btnTeste').onclick = async (e) => {
+        e.target.disabled = true;
+        try { await DB.emailTeste(App.perfil.email); U.toast('E-mail de teste na fila. Ele chega em até 10 minutos, se o envio pelo Gmail estiver ligado.'); }
+        catch (err) { U.toast('Não foi possível: ' + err.message, true); } finally { e.target.disabled = false; }
+      };
       $('btnAvisar').onclick = async (e) => {
         e.target.disabled = true;
-        try { const r = await DB.avisarMedidas(); U.toast(`E-mails enviados: ${r && r.enviados != null ? r.enviados : 0}.`); }
+        try { const r = await DB.avisarMedidas(); U.toast(`Avisos colocados na fila para ${r && r.enviados != null ? r.enviados : 0} coordenador(es).`); }
         catch (err) { U.toast('Envio não realizado: ' + err.message, true); } finally { e.target.disabled = false; }
       };
     }
@@ -85,7 +97,7 @@
     est.ut = (est.ut || []).filter((v) => utsCom.some(([f]) => f === String(v)));
     const comps = [...new Set(dados.n.map((n) => n.competencia))].sort().reverse();
     const coords = App.coordsDoGeop(est.geop);
-    const abertas = todasN.filter((n) => ABERTOS.includes(n.status));
+    const abertas = todasN.filter((n) => ABERTOS.includes(n.status) || juridicoPend(n));
     const atr = abertas.filter(atrasada);
     const bibF = dados.b.filter((b) => (!escopo || escopo.has(Number(b.id_folha))));
     const kpi = (v, rot, d, cls = '') => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
@@ -100,7 +112,7 @@
         ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="mCart"><option value="">Todas</option>${coords.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
         <div class="ms-rotulo"><span>UTs</span><div id="mUT" class="claro"></div></div>
         <label>Competência<select id="mComp"><option value="">Todas</option>${comps.map((c) => `<option value="${c}">${U.rotuloCompLongo(c)}</option>`).join('')}</select></label>
-        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="todas">Todas</option></select></label>` : ''}
+        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="juridico">Pendências jurídicas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="todas">Todas</option></select></label>` : ''}
         <label class="cresce">Buscar colaborador<input id="mBusca" placeholder="Nome ou RE" value="${U.esc(est.busca)}"></label>
       </section>
       <section class="kpis kpis-5">
@@ -109,12 +121,12 @@
         ${kpi(U.n0(atr.length), 'Com prazo vencido', 'prazo de 7 dias', atr.length ? 'kpi-alerta' : '')}
         ${kpi(U.n0(todasN.filter((n) => n.status === 'Concluída').length), 'Concluídas', 'documento confirmado')}
         ${kpi(U.n0(todasN.filter((n) => n.status === 'Não aplicada').length), 'Não aplicadas', 'com justificativa')}
-        ${kpi(U.n0(new Set(bibF.map((b) => b.id_contratado)).size), 'Colaboradores na biblioteca', U.n0(bibF.length) + ' registro(s)')}
+        ${kpi(U.n0(todasN.filter(juridicoPend).length), 'Pendências jurídicas', 'chamado ou parecer', todasN.some((n) => n.juridico_status === 'Chamado pendente') ? 'kpi-alerta' : '')}
       </section>
       <p class="aviso-papel">${U.esc(papel)}</p>
       <div class="abas" role="tablist">
         <button type="button" role="tab" data-aba="notificacoes" class="${est.aba === 'notificacoes' ? 'on' : ''}">Notificações ${abertas.length ? `<b class="pilula">${abertas.length}</b>` : ''}</button>
-        <button type="button" role="tab" data-aba="biblioteca" class="${est.aba === 'biblioteca' ? 'on' : ''}">Biblioteca por colaborador</button>
+        <button type="button" role="tab" data-aba="biblioteca" class="${est.aba === 'biblioteca' ? 'on' : ''}">Biblioteca por colaborador <b class="pilula" style="background:#e2e2e2;color:#232323">${new Set(bibF.map((b) => b.id_contratado)).size}</b></button>
         <button type="button" role="tab" data-aba="painel" class="${est.aba === 'painel' ? 'on' : ''}">Acompanhamento</button>
       </div>
       <div id="painelMed"></div>`;
@@ -138,6 +150,8 @@
       const b = [];
       if (podeTratar() && n.status === 'Aberta') b.push(`<button class="btn btn-primario btn-mini" type="button" data-registrar="${n.id}">Registrar medida</button>`);
       if (podeTratar() && ['Aguardando documento', 'Documento divergente'].includes(n.status)) b.push(`<button class="btn btn-primario btn-mini" type="button" data-anexar="${n.id}">Anexar documento</button>`);
+      if (podeTratar() && n.juridico_status === 'Chamado pendente') b.push(`<button class="btn btn-primario btn-mini" type="button" data-chamado="${n.id}">Registrar chamado</button>`);
+      if (podeTratar() && n.juridico_status === 'Aguardando parecer') b.push(`<button class="btn btn-primario btn-mini" type="button" data-parecer="${n.id}">Registrar parecer</button>`);
       if (App.ehAdmin() && n.status === 'Documento divergente') b.push(`<button class="btn btn-linha btn-mini" type="button" data-conferir="${n.id}">Conferir e confirmar</button>`);
       b.push(`<button class="btn btn-linha btn-mini" type="button" data-det="${n.id}">${est.abertos.has(n.id) ? 'Fechar' : 'Detalhes'}</button>`);
       return b.join(' ');
@@ -146,7 +160,9 @@
       <div><h4>Faltas da notificação</h4>
         <p><b>Faltas injustificadas:</b> ${n.datas.map((d) => `<span class="tag">${U.dataBR(d)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][U.diaSemana(d)]}</span>`).join('')} <span class="dica">(${U.n1(n.horas)} h)</span></p>
         <p><b>Coordenador(es) notificado(s):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
-        ${n.aplicada === true ? `<p><b>Medida aplicada:</b> ${U.esc(medidaTxt(n.medida_aplicada, n.dias_suspensao))} em ${U.dataBR(n.data_aplicacao)}</p>` : ''}
+        ${n.aplicada === true ? `<p><b>Medida${n.status === 'Encaminhada ao Jurídico' ? ' proposta' : ' aplicada'}:</b> ${U.esc(medidaOc(n))}${n.medida_letra && n.medida_letra.length === 1 ? ` (${n.medida_letra})` : ''}${n.data_aplicacao ? ' em ' + U.dataBR(n.data_aplicacao) : ''}${n.medida_mais_severa ? ' · <b>mais severa que a matriz</b>: ' + U.esc(n.justificativa_severa || '') : ''}</p>` : ''}
+        ${n.absenteismo != null ? `<p><b>Absenteísmo acumulado (SIG):</b> ${U.n1(n.absenteismo)}%</p>` : ''}
+        ${n.juridico_status ? `<p><b>Jurídico:</b> ${U.esc(n.juridico_status)}${n.chamado_numero ? ' · chamado ' + U.esc(n.chamado_numero) : ''}${n.jc_obs ? ' · ' + U.esc(n.jc_obs) : ''}</p>` : ''}
         ${n.observacao ? `<p><b>Observação:</b> ${U.esc(n.observacao)}</p>` : ''}
         ${docsDe(n.id).length ? `<h4>Documentos</h4>${docsDe(n.id).map((d) => `<div class="doc ${d.confirmado ? 'ok' : 'nok'}"><span>${d.confirmado ? '✓' : '✗'}</span><div><a href="#" data-doc="${U.esc(d.caminho)}">${U.esc(d.nome_arquivo || 'documento')}</a>
           <small>${U.dataBR(String(d.enviado_em).slice(0, 10))} · ${U.esc(nomeU(d.enviado_por))} · ${U.esc((d.leitura && d.leitura.metodo) || '')}</small>
@@ -172,14 +188,16 @@
     p.querySelectorAll('[data-det]').forEach((b) => b.onclick = () => { const id = +b.dataset.det; est.abertos.has(id) ? est.abertos.delete(id) : est.abertos.add(id); abaNotificacoes(lista); });
     p.querySelectorAll('[data-registrar]').forEach((b) => b.onclick = () => formRegistrar(achar(b.dataset.registrar)));
     p.querySelectorAll('[data-anexar]').forEach((b) => b.onclick = () => formAnexar(achar(b.dataset.anexar)));
+    p.querySelectorAll('[data-chamado]').forEach((b) => b.onclick = () => formChamado(achar(b.dataset.chamado)));
+    p.querySelectorAll('[data-parecer]').forEach((b) => b.onclick = () => formParecer(achar(b.dataset.parecer)));
     p.querySelectorAll('[data-conferir]').forEach((b) => b.onclick = () => formConferir(achar(b.dataset.conferir)));
     p.querySelectorAll('[data-doc]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrirDoc(a.dataset.doc); });
     p.querySelectorAll('[data-comentar]').forEach((b) => b.onclick = async () => {
       const t = p.querySelector(`[data-com="${b.dataset.comentar}"]`).value;
       try { await DB.comentarMedida(+b.dataset.comentar, t); U.toast('Comentário registrado.'); await desenhar(true); } catch (e) { U.toast(e.message, true); }
     });
-    const csv = $('mCsv'); if (csv) csv.onclick = () => U.baixarCSV('medidas-disciplinares.csv', [['Colaborador', 'RE', 'UT', 'Competência', 'Faltas', 'Datas', 'Prazo', 'Situação', 'Medida aplicada', 'Data de aplicação', 'Coordenadores'],
-      ...lista.map((n) => [n.nome, n.id_contratado, n.folha, U.rotuloComp(n.competencia), n.qtd_faltas, n.datas.map(U.dataBR).join(' '), U.dataBR(n.prazo), n.status + (atrasada(n) ? ' (atrasada)' : ''), medidaTxt(n.medida_aplicada, n.dias_suspensao), n.data_aplicacao ? U.dataBR(n.data_aplicacao) : '', (n.responsaveis || []).map(nomeU).join('; ')])]);
+    const csv = $('mCsv'); if (csv) csv.onclick = () => U.baixarCSV('medidas-disciplinares.csv', [['Colaborador', 'RE', 'UT', 'Competência', 'Faltas', 'Datas', 'Prazo', 'Situação', 'Ocorrência', 'Medida aplicada', 'Data de aplicação', 'Absenteísmo acumulado (%)', 'Jurídico', 'Chamado', 'Coordenadores'],
+      ...lista.map((n) => [n.nome, n.id_contratado, n.folha, U.rotuloComp(n.competencia), n.qtd_faltas, n.datas.map(U.dataBR).join(' '), U.dataBR(n.prazo), n.status + (atrasada(n) ? ' (atrasada)' : ''), n.ocorrencia ? n.ocorrencia + 'ª' : '', medidaTxt(n.medida_aplicada, n.dias_suspensao), n.data_aplicacao ? U.dataBR(n.data_aplicacao) : '', n.absenteismo != null ? String(n.absenteismo).replace('.', ',') : '', n.juridico_status || '', n.chamado_numero || '', (n.responsaveis || []).map(nomeU).join('; ')])]);
   }
 
   async function abrirDoc(caminho) {
@@ -211,41 +229,90 @@
     <input type="file" id="gArq" accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,application/pdf,image/*">
     <span class="dica">PDF, Word ou foto (até 10 MB). O sistema lê o documento e confere o <b>nome do colaborador</b>, o <b>tipo de medida</b> e a <b>data de aplicação</b>. Prefira o PDF gerado no computador.</span></div>`;
 
+  // Histórico do colaborador na biblioteca (referência para escolher a ocorrência)
+  const historico = (n) => dados.b.filter((b) => String(b.id_contratado) === String(n.id_contratado)).sort((a, b) => String(a.data_aplicacao).localeCompare(String(b.data_aplicacao)));
+  const proximaOc = (n) => Math.min(6, historico(n).filter((b) => b.ocorrencia).reduce((m, b) => Math.max(m, b.ocorrencia), 0) + 1);
+
   function formRegistrar(n) {
+    const hist = historico(n);
     const g = gaveta('Registrar medida disciplinar', `${cabecalho(n)}
+      <div class="med-hist"><b>Histórico na biblioteca:</b> ${hist.length ? hist.map((b) => `<span class="tag">${U.esc(medidaOc(b))} · ${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span>`).join('') : 'nenhuma medida registrada no sistema. Confira o histórico do colaborador antes de escolher a ocorrência.'}</div>
+      <div class="campo"><label for="gAbs">Absenteísmo acumulado do colaborador (SIG) *</label><div style="display:flex;align-items:center;gap:6px;max-width:180px"><input type="text" inputmode="decimal" id="gAbs" maxlength="6" placeholder="Ex.: 12,5"><span>%</span></div>
+        <span class="dica">Consulte o SIG. A decisão de aplicar ou não a medida é sua; o valor fica registrado.</span></div>
       <div class="campo"><label>A medida foi aplicada?</label>
         <div class="radios" role="radiogroup"><label><input type="radio" name="gAp" value="sim" checked> Sim, foi aplicada</label><label><input type="radio" name="gAp" value="nao"> Não foi aplicada</label></div></div>
       <div id="gSim">
-        <div class="grade-form">
-          <div class="campo"><label for="gData">Data em que foi aplicada *</label><input type="date" id="gData" max="${hoje()}" value="${hoje()}"></div>
-          <div class="campo"><label for="gMed">Medida aplicada *</label><select id="gMed"><option value="">Selecione…</option>${MEDIDAS.map((m) => `<option>${m}</option>`).join('')}</select>
-            <span class="dica">Escolha conforme o histórico do colaborador e a política da empresa.</span></div>
-          <div class="campo" id="gDiasC"><label for="gDias">Dias de suspensão *</label><input type="number" id="gDias" min="1" max="30" value="1"><span class="dica">Máximo de 30 dias (CLT, art. 474).</span></div>
+        <div class="campo"><label>Tipo de caso</label>
+          <div class="radios" role="radiogroup"><label><input type="radio" name="gTipo" value="falta" checked> Faltas injustificadas (desídia)</label><label><input type="radio" name="gTipo" value="abandono"> Abandono de emprego (telegrama)</label></div></div>
+        <div id="gFalta">
+          <div class="grade-form">
+            <div class="campo"><label for="gOc">Ocorrência do colaborador *</label><select id="gOc">${[1, 2, 3, 4, 5, 6].map((o) => `<option value="${o}" ${o === proximaOc(n) ? 'selected' : ''}>${o}ª ocorrência</option>`).join('')}</select>
+              <span class="dica">Conte as medidas já aplicadas a ele por faltas.</span></div>
+            <div class="campo"><label>Medida pela matriz</label><div id="gMatriz" class="matriz-res"></div></div>
+          </div>
+          <label class="chk"><input type="checkbox" id="gSevera"> Aplicar medida mais severa que a matriz (Obs. 1)</label>
+          <div id="gSeveraC" class="hidden"><div class="grade-form">
+            <div class="campo"><label for="gMedS">Medida mais severa *</label><select id="gMedS"></select></div>
+            <div class="campo"><label for="gJustS">Justificativa *</label><input id="gJustS" placeholder="Por que a medida mais severa"></div></div></div>
         </div>
+        <div id="gAband" class="hidden"><div class="campo"><label for="gTel">Telegrama enviado *</label><select id="gTel">${TELEGRAMAS.map((t) => `<option>${t}</option>`).join('')}</select>
+          <span class="dica">Abandono: faltas por pelo menos 30 dias. O histórico de telegramas deve ser comunicado ao RH a cada envio.</span></div></div>
+        <div id="gAplic"><div class="grade-form">
+          <div class="campo"><label for="gData">Data em que foi aplicada *</label><input type="date" id="gData" max="${hoje()}" value="${hoje()}"></div>
+          <div class="campo" id="gTreC"><label class="chk" style="margin-top:22px"><input type="checkbox" id="gTre"> Treinamento específico refeito (Obs. 3)</label></div></div>
+          ${campoArquivo}
+          <p class="dica">Sem o documento, a notificação fica como <b>“Aguardando documento”</b> e os lembretes diários continuam.</p></div>
+        <div id="gJC" class="hidden"><div class="leitura nok" style="margin-top:0"><b>Justa causa: precisa de aprovação do Jurídico</b><p>Ao salvar, a notificação fica como <b>“Encaminhada ao Jurídico”</b> e você recebe o alerta para abrir o chamado. A dispensa só é registrada depois do parecer “JC aprovada”.</p></div></div>
         <div class="campo"><label for="gObs">Observação (opcional)</label><textarea id="gObs" rows="2"></textarea></div>
-        ${campoArquivo}
-        <p class="dica">Sem o documento, a notificação fica como <b>“Aguardando documento”</b> e os lembretes diários continuam. Você pode anexar depois.</p>
+        <div id="gAviso"></div>
       </div>
       <div id="gNao" class="hidden"><div class="campo"><label for="gJust">Por que a medida não foi aplicada? *</label><textarea id="gJust" rows="3" placeholder="Ex.: a falta foi abonada depois (atestado entregue), colaborador desligado, erro no ponto"></textarea></div></div>
       <div id="gRes"></div>`, 'Salvar');
     const { q } = g;
-    const alt = () => { const sim = q('input[name=gAp]:checked').value === 'sim'; q('#gSim').classList.toggle('hidden', !sim); q('#gNao').classList.toggle('hidden', sim); q('#gDiasC').style.display = q('#gMed').value === 'Suspensão' ? '' : 'none'; };
-    g.raiz.querySelectorAll('input[name=gAp]').forEach((r) => r.onchange = alt); q('#gMed').onchange = alt; alt();
+    const medidaEscolhida = () => {
+      if (q('input[name=gTipo]:checked').value === 'abandono') return { medida: q('#gTel').value, letra: q('#gTel').value.startsWith('2') ? 'T2' : 'T1', oc: null };
+      const oc = +q('#gOc').value; const [l, m] = MATRIZ[oc];
+      if (q('#gSevera').checked && q('#gMedS').value) { const [l2, m2] = ESCALA.find(([x]) => x === q('#gMedS').value); return { medida: m2, letra: l2, oc, severa: true }; }
+      return { medida: m, letra: l, oc };
+    };
+    const alt = () => {
+      const sim = q('input[name=gAp]:checked').value === 'sim';
+      q('#gSim').classList.toggle('hidden', !sim); q('#gNao').classList.toggle('hidden', sim);
+      const ab = q('input[name=gTipo]:checked').value === 'abandono';
+      q('#gFalta').classList.toggle('hidden', ab); q('#gAband').classList.toggle('hidden', !ab);
+      const oc = +q('#gOc').value; const [l, m] = MATRIZ[oc];
+      q('#gMatriz').innerHTML = `<b>${l}</b> · ${U.esc(m)}`;
+      const atual = q('#gMedS').value;
+      q('#gMedS').innerHTML = ESCALA.filter(([x]) => x > l).map(([x, mm]) => `<option value="${x}">${x} · ${mm}</option>`).join('') || '<option value="">Não há medida mais severa</option>';
+      if (atual && [...q('#gMedS').options].some((o) => o.value === atual)) q('#gMedS').value = atual;
+      q('#gSeveraC').classList.toggle('hidden', !q('#gSevera').checked);
+      const esc = medidaEscolhida();
+      q('#gJC').classList.toggle('hidden', esc.letra !== 'E'); q('#gAplic').classList.toggle('hidden', esc.letra === 'E');
+      q('#gTreC').style.display = ['A', 'B', 'C', 'D'].includes(esc.letra) ? '' : 'none';
+      q('#gAviso').innerHTML = ['C', 'D', 'T2'].includes(esc.letra)
+        ? `<div class="aviso-jur"><b>${esc.letra === 'T2' ? '2º telegrama' : esc.letra === 'C' ? '1ª suspensão' : '2ª suspensão'}:</b> depois do documento confirmado, você recebe um alerta por e-mail para abrir chamado no Jurídico e avaliar a justa causa.</div>` : '';
+    };
+    g.raiz.querySelectorAll('input[name=gAp], input[name=gTipo]').forEach((r) => r.onchange = alt);
+    ['#gOc', '#gSevera', '#gMedS', '#gTel'].forEach((s2) => q(s2).onchange = alt); alt();
     q('[data-ok]').onclick = async (e) => {
       const btn = e.target; btn.disabled = true;
       const sim = q('input[name=gAp]:checked').value === 'sim';
       try {
+        const abs = q('#gAbs').value.replace(',', '.');
+        if (abs === '' || isNaN(+abs) || +abs < 0 || +abs > 100) throw new Error('Informe o absenteísmo acumulado do colaborador (0 a 100%), conforme o SIG.');
         if (sim) {
-          if (!q('#gMed').value) throw new Error('Escolha a medida aplicada.');
-          const med = q('#gMed').value, dias = med === 'Suspensão' ? +q('#gDias').value : null, data = q('#gData').value;
-          const arq = q('#gArq').files[0];
+          const esc = medidaEscolhida();
+          if (esc.severa && q('#gJustS').value.trim().length < 10) throw new Error('Justifique a medida mais severa que a matriz (Obs. 1).');
+          const arq = esc.letra === 'E' ? null : q('#gArq').files[0];
           if (arq) validarArquivo(arq);
-          await DB.registrarMedida(n.id, true, data, med, dias, q('#gObs').value);
-          Object.assign(n, { aplicada: true, medida_aplicada: med, dias_suspensao: dias, data_aplicacao: data, status: 'Aguardando documento' });
-          if (arq) { await processar(n, arq, g); return; }
-          U.toast('Medida registrada. Anexe o documento assinado para concluir.');
+          const data = esc.letra === 'E' ? null : q('#gData').value;
+          const st = await DB.registrarMedidaMatriz(n.id, true, data, esc.oc, esc.medida, +abs, q('#gObs').value, esc.severa ? q('#gJustS').value : null, ['A', 'B', 'C', 'D'].includes(esc.letra) ? q('#gTre').checked : null);
+          Object.assign(n, { aplicada: true, ocorrencia: esc.oc, medida_aplicada: esc.medida, medida_letra: esc.letra, dias_suspensao: esc.letra === 'C' ? 1 : esc.letra === 'D' ? 3 : null, data_aplicacao: data, status: st });
+          if (st === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
+          else if (arq) { await processar(n, arq, g); return; }
+          else U.toast('Medida registrada. Anexe o documento assinado para concluir.');
         } else {
-          await DB.registrarMedida(n.id, false, null, null, null, q('#gJust').value);
+          await DB.registrarMedidaMatriz(n.id, false, null, null, null, +abs, q('#gJust').value, null, null);
           U.toast('Registrado: medida não aplicada.');
         }
         g.fechar(); await desenhar(true); atualizarBadge();
@@ -253,9 +320,41 @@
     };
   }
 
+  function formChamado(n) {
+    const g = gaveta('Registrar chamado no Jurídico', `${cabecalho(n)}
+      <div class="med-inf">Marco atingido: <b>${U.esc(medidaOc(n))}</b>${n.data_aplicacao ? ' em ' + U.dataBR(n.data_aplicacao) : ''} · absenteísmo acumulado ${n.absenteismo != null ? U.n1(n.absenteismo) + '%' : '-'}</div>
+      <p class="dica">Abra um chamado para o setor Jurídico avaliar a dispensa por justa causa (CLT, art. 482) e informe o número abaixo.</p>
+      <div class="campo"><label for="gCham">Número do chamado *</label><input id="gCham" placeholder="Ex.: JUR-2026-0123"></div>`, 'Salvar chamado');
+    g.q('[data-ok]').onclick = async (e) => {
+      e.target.disabled = true;
+      try { await DB.registrarChamadoJuridico(n.id, g.q('#gCham').value); U.toast('Chamado registrado. Agora aguarde o parecer do Jurídico.'); g.fechar(); await desenhar(true); atualizarBadge(); }
+      catch (err) { U.msg(g.q('#gMsg'), 'erro', err.message); e.target.disabled = false; }
+    };
+  }
+
+  function formParecer(n) {
+    const jc = n.status === 'Encaminhada ao Jurídico';
+    const g = gaveta('Registrar parecer do Jurídico', `${cabecalho(n)}
+      <div class="med-inf">Chamado <b>${U.esc(n.chamado_numero || '')}</b> · ${U.esc(medidaOc(n))}</div>
+      <div class="campo"><label>Parecer do Jurídico *</label>
+        <div class="radios" role="radiogroup"><label><input type="radio" name="gJc" value="sim"> JC aprovada</label><label><input type="radio" name="gJc" value="nao"> JC não aprovada</label></div></div>
+      ${jc ? `<div class="campo" id="gDataJcC"><label for="gDataJc">Data da dispensa por justa causa *</label><input type="date" id="gDataJc" max="${hoje()}" value="${hoje()}"></div>
+        <p class="dica">Se a JC não for aprovada, a notificação volta para você registrar outra medida da matriz.</p>` : ''}
+      <div class="campo"><label for="gObsJc">Observação do parecer</label><textarea id="gObsJc" rows="2"></textarea></div>`, 'Salvar parecer');
+    g.q('[data-ok]').onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = g.q('input[name=gJc]:checked'); if (!r) throw new Error('Escolha o parecer: JC aprovada ou não aprovada.');
+        const st = await DB.registrarDecisaoJC(n.id, r.value === 'sim', jc && r.value === 'sim' ? g.q('#gDataJc').value : null, g.q('#gObsJc').value);
+        U.toast(st === 'JC aprovada' ? 'Parecer registrado: JC aprovada.' : jc ? 'JC não aprovada: registre outra medida da matriz.' : 'Parecer registrado: JC não aprovada.');
+        g.fechar(); await desenhar(true); atualizarBadge();
+      } catch (err) { U.msg(g.q('#gMsg'), 'erro', err.message); e.target.disabled = false; }
+    };
+  }
+
   function formAnexar(n) {
     const g = gaveta('Anexar documento da medida', `${cabecalho(n)}
-      <div class="med-inf">Medida informada: <b>${U.esc(medidaTxt(n.medida_aplicada, n.dias_suspensao))}</b> aplicada em <b>${U.dataBR(n.data_aplicacao)}</b>${n.status === 'Documento divergente' ? '<br><span style="color:#9c3022">O documento anterior não confirmou a medida. Veja o motivo em “Detalhes” e envie o documento correto.</span>' : ''}</div>
+      <div class="med-inf">Medida informada: <b>${U.esc(medidaOc(n))}</b> aplicada em <b>${U.dataBR(n.data_aplicacao)}</b>${n.status === 'Documento divergente' ? '<br><span style="color:#9c3022">O documento anterior não confirmou a medida. Veja o motivo em “Detalhes” e envie o documento correto.</span>' : ''}</div>
       ${campoArquivo}<div id="gRes"></div>`, 'Enviar e ler documento');
     g.q('[data-ok]').onclick = async (e) => {
       const btn = e.target; btn.disabled = true;
@@ -291,7 +390,7 @@
   function formConferir(n) {
     const docs = dados.d.filter((d) => d.notificacao_id === n.id).sort((a, b) => String(b.enviado_em).localeCompare(String(a.enviado_em)));
     const g = gaveta('Conferir documento (administração)', `${cabecalho(n)}
-      <div class="med-inf">Medida informada: <b>${U.esc(medidaTxt(n.medida_aplicada, n.dias_suspensao))}</b> em <b>${U.dataBR(n.data_aplicacao)}</b></div>
+      <div class="med-inf">Medida informada: <b>${U.esc(medidaOc(n))}</b> em <b>${U.dataBR(n.data_aplicacao)}</b></div>
       <div class="campo"><label>Documento conferido</label>${docs.map((d, i) => `<label class="chk"><input type="radio" name="gDoc" value="${d.id}" ${i === 0 ? 'checked' : ''}> <a href="#" data-doc="${U.esc(d.caminho)}">${U.esc(d.nome_arquivo)}</a> <small>(${U.esc((d.leitura && d.leitura.resumo) || '')})</small></label>`).join('')}</div>
       <div class="campo"><label for="gMot">O que foi conferido *</label><textarea id="gMot" rows="3" placeholder="Ex.: documento digitalizado legível, assinado pelo colaborador, com a medida e a data informadas"></textarea></div>
       <p class="dica">Use só quando a leitura automática não conseguir ler um documento correto (por exemplo, foto ou digitalização). A confirmação fica registrada com o seu nome.</p>`, 'Confirmar medida');
@@ -317,13 +416,13 @@
       ${cols.length ? `<div class="biblioteca">${cols.map((g) => `<article class="bib">
         <header><div><b>${U.esc(g[0].nome || '')}</b><small>RE ${g[0].id_contratado} · ${U.esc(g[0].folha || App.nomeUT(g[0].id_folha))}</small></div>
           <div class="bib-num"><span><b>${g.length}</b> medida(s)</span><span><b>${ano(g)}</b> nos últimos 12 meses</span></div></header>
-        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaTxt(b.medida, b.dias_suspensao))}</b><small>Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s) · ${U.esc(b.origem)}</small></span>
+        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaOc(b))}</b>${b.medida_letra && b.medida_letra.length === 1 ? ` <span class="tag">${b.medida_letra}</span>` : ''}<small>Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s)${b.absenteismo != null ? ` · absenteísmo ${U.n1(b.absenteismo)}%` : ''} · ${U.esc(b.origem)}${b.juridico_status ? ` · Jurídico: ${U.esc(b.juridico_status)}${b.chamado_numero ? ' (' + U.esc(b.chamado_numero) + ')' : ''}` : ''}</small></span>
           ${b.caminho ? `<a href="#" data-doc="${U.esc(b.caminho)}" class="btn btn-linha btn-mini">Documento</a>` : ''}</li>`).join('')}</ol></article>`).join('')}</div>`
         : '<div class="vazio">Nenhum registro na biblioteca ainda. Os registros entram aqui quando o documento da medida é lido e confirmado.</div>'}
     </section>`;
     $('painelMed').querySelectorAll('[data-doc]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrirDoc(a.dataset.doc); });
-    $('bCsv').onclick = () => U.baixarCSV('biblioteca-medidas.csv', [['Colaborador', 'RE', 'UT', 'Data de aplicação', 'Medida', 'Dias', 'Competência', 'Faltas', 'Origem'],
-      ...lista.map((b) => [b.nome, b.id_contratado, b.folha, U.dataBR(String(b.data_aplicacao).slice(0, 10)), b.medida, b.dias_suspensao || '', U.rotuloComp(String(b.competencia).slice(0, 10)), b.qtd_faltas, b.origem])]);
+    $('bCsv').onclick = () => U.baixarCSV('biblioteca-medidas.csv', [['Colaborador', 'RE', 'UT', 'Data de aplicação', 'Ocorrência', 'Medida', 'Letra', 'Dias', 'Absenteísmo (%)', 'Competência', 'Faltas', 'Origem', 'Jurídico', 'Chamado'],
+      ...lista.map((b) => [b.nome, b.id_contratado, b.folha, U.dataBR(String(b.data_aplicacao).slice(0, 10)), b.ocorrencia ? b.ocorrencia + 'ª' : '', b.medida, b.medida_letra || '', b.dias_suspensao || '', b.absenteismo != null ? String(b.absenteismo).replace('.', ',') : '', U.rotuloComp(String(b.competencia).slice(0, 10)), b.qtd_faltas, b.origem, b.juridico_status || '', b.chamado_numero || ''])]);
   }
 
   // ------------------------------------------------------------ acompanhamento

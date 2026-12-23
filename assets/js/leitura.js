@@ -68,7 +68,7 @@
     return [...out];
   }
 
-  const familia = (m) => { const n = U.norm(m); return n.includes('suspens') ? 'suspensao' : n.includes('advert') ? 'advertencia' : n.includes('convoca') || n.includes('abandono') ? 'convocacao' : n.includes('justa causa') ? 'justa causa' : 'outra'; };
+  const familia = (m) => { const n = U.norm(m); return n.includes('suspens') ? 'suspensao' : n.includes('advert') ? 'advertencia' : n.includes('telegrama') || n.includes('convoca') || n.includes('abandono') ? 'convocacao' : n.includes('justa causa') ? 'justa causa' : 'outra'; };
 
   // Compara o texto do documento com o que o coordenador informou
   function conferir(texto, n, informado) {
@@ -80,7 +80,7 @@
     const nomeOk = temRE || (tokens.length > 0 && achados.includes(tokens[0]) && achados.length >= Math.min(2, tokens.length));
 
     const fam = familia(informado.medida);
-    const termos = { advertencia: ['advertencia'], suspensao: ['suspensao', 'suspenso', 'suspensa'], convocacao: ['convocacao', 'abandono', 'retorno'], 'justa causa': ['justa causa'], outra: [] }[fam];
+    const termos = { advertencia: ['advertencia'], suspensao: ['suspensao', 'suspenso', 'suspensa'], convocacao: ['telegrama', 'convocacao', 'convocamos', 'abandono', 'retorno'], 'justa causa': ['justa causa'], outra: [] }[fam];
     const medidaOk = termos.some((x) => t.includes(' ' + x));
     let diasOk = true;
     if (fam === 'suspensao' && informado.dias) {
