@@ -10,11 +10,15 @@
     // filtros GEOP e carteira: administradores e GEOPs (Célio e Tarso)
     podeCarteira() { return this.perfil && (this.perfil.perfil === 'admin' || this.perfil.acesso_geral || !!this.perfil.geop); },
     ehGeop() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.geop; },
+    // Adm UT: só Medidas disciplinares e Atestados, com as mesmas regras do coordenador
+    ehAdmUT() { return this.perfil && this.perfil.perfil === 'usuario' && !!this.perfil.adm_ut; },
+    tipoPerfil(p) { p = p || this.perfil; return !p ? '' : p.perfil === 'admin' ? 'Administrador' : p.geop ? 'GEOP' : p.adm_ut ? 'Adm UT' : p.acesso_geral ? 'Acesso geral' : 'Coordenador'; },
     // quem cria planos de ação: administradores e GEOPs
-    ehGestor() { return this.perfil && (this.perfil.perfil === 'admin' || !!this.perfil.gestor_planos); }
+    ehGestor() { return this.perfil && !this.perfil.adm_ut && (this.perfil.perfil === 'admin' || !!this.perfil.gestor_planos); }
   };
   window.App = App;
 
+  const ROTAS_ADM_UT = ['medidas', 'atestados'];
   const ROTAS = {
     medidas: { titulo: 'Medidas Disciplinares', icone: 'medida', rotulo: 'Medidas disciplinares', render: () => Medidas.render() },
     dashboard: { titulo: 'Dashboard de Ausências', icone: 'dash', rotulo: 'Dashboard de ausências', filtros: true, render: () => Dashboard.render() },
@@ -51,7 +55,7 @@
   // ------------------------------------------------------------ filtros
   // GEOPs: usuários de acesso geral (Célio e Tarso). Carteiras: coordenadores.
   App.listaGeops = () => App.carteiras.filter((c) => c.geop);
-  App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.geop);
+  App.listaCarteiras = () => App.carteiras.filter((c) => !c.acesso_geral && !c.geop && !c.adm_ut);
   // Carteira do GEOP = UTs vinculadas a ele (as UTs em que aparece na coluna GEOP da planilha)
   App.folhasDoGeop = (email) => { const g = App.carteiras.find((c) => c.email === email); return new Set((g ? g.folhas : []).map(Number)); };
   // Coordenadores do GEOP = quem tem ao menos uma UT dessa carteira (um coordenador pode estar em dois GEOPs);
@@ -172,10 +176,13 @@
   function montarMenu() {
     const p = App.perfil;
     const item = (id) => `<a class="item" href="#${id}" data-rota="${id}">${U.SVG[ROTAS[id].icone]}<span>${ROTAS[id].rotulo}</span>${id === 'medidas' ? '<b class="badge hidden" id="badgeMedidas"></b>' : id === 'planos' ? '<b class="badge hidden" id="badgePlanos"></b>' : id === 'atestados' ? '<b class="badge hidden" id="badgeAtestados"></b>' : ''}</a>`;
-    let html = item('medidas') + item('atestados') + item('planos') + '<div class="grupo">Análises</div>' + item('dashboard') + item('sugestoes');
+    let html = App.ehAdmUT() ? item('medidas') + item('atestados')
+      : item('medidas') + item('atestados') + item('planos') + '<div class="grupo">Análises</div>' + item('dashboard') + item('sugestoes');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
+    html += `<div class="grupo">Ajuda</div><a class="item" href="#" id="btnTutorial" data-tutorial>${U.SVG.duv || ''}<span>Tutorial do sistema</span></a>`;
     $('nav').innerHTML = html;
-    const tipo = p.perfil === 'admin' ? 'Administrador' : p.geop ? 'GEOP' : p.acesso_geral ? 'Acesso geral' : 'Coordenador';
+    $('btnTutorial').addEventListener('click', (e) => { e.preventDefault(); if (window.Tutorial) Tutorial.abrir(true); });
+    const tipo = App.tipoPerfil(p);
     const iniciais = String(p.nome || p.email).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
     $('usuario').innerHTML = `<span class="avatar" aria-hidden="true">${U.esc(iniciais)}</span><strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span>
       <div class="perfis"><span class="perfil">${tipo}</span>${DB.modo === 'demo' ? '<span class="perfil" style="background:#9c3022">Demonstração</span>' : ''}</div><button id="sair" type="button">Sair</button>`;
@@ -214,7 +221,7 @@
 
   function navegar() {
     let id = (location.hash || '#medidas').slice(1);
-    if (!ROTAS[id] || (ROTAS[id].admin && !App.ehAdmin())) id = 'medidas';
+    if (!ROTAS[id] || (ROTAS[id].admin && !App.ehAdmin()) || (App.ehAdmUT() && !ROTAS_ADM_UT.includes(id))) { id = 'medidas'; try { history.replaceState(null, '', '#medidas'); } catch (e) { /* ignora */ } }
     App.rota = id;
     App.render();
     window.scrollTo(0, 0);
@@ -239,7 +246,8 @@
     $('fonte').textContent = 'Fonte: Relatórios de ponto' + (ultima ? ' | Último registro: ' + U.dataBR(ultima) : '') + ' | Gerado em: ' + U.dataHoraBR(new Date());
     window.addEventListener('hashchange', navegar);
     navegar();
-    Planos.atualizarBadge();
+    if (!App.ehAdmUT()) Planos.atualizarBadge();
+    if (window.Tutorial) setTimeout(() => Tutorial.abrir(false), 600);
     Atestados.atualizarBadge();
     Medidas.atualizarBadge();
   }

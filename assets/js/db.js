@@ -90,7 +90,7 @@
       async importarHoras(id, linhas) { return ok(await sb.rpc('importar_horas', { p_importacao: id, p_linhas: linhas })); },
       async importarUTs(linhas) { return ok(await sb.rpc('importar_uts', { p_linhas: linhas })); },
       async salvarUsuario(u, novo) {
-        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos || !!u.geop, geop: !!u.geop };
+        const reg = { email: u.email.toLowerCase(), nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !u.adm_ut && (!!u.gestor_planos || !!u.geop), geop: !!u.geop && !u.adm_ut, adm_ut: !!u.adm_ut && u.perfil === 'usuario' && !u.acesso_geral };
         if (novo) ok(await sb.from('usuarios').insert(reg)); else ok(await sb.from('usuarios').update(reg).eq('email', reg.email));
       },
       async definirAcessoUT(email, id_folha, ativo) {
@@ -154,6 +154,9 @@
       async registrarDecisaoJC(id, aprovada, data, obs) { return ok(await sb.rpc('registrar_decisao_jc', { p_id: id, p_aprovada: aprovada, p_data: data || null, p_obs: obs || null })); },
       async avisarMedidas() { return { enviados: ok(await sb.rpc('enfileirar_avisos_novas')) }; },
       async emailTeste(para) { return ok(await sb.rpc('enfileirar_email_teste', { p_para: para })); },
+      async enviarConvites(emails) { return ok(await sb.rpc('enviar_convites', { p_emails: emails })); },
+      async cobrancaDesde() { const { data, error } = await sb.rpc('cobranca_desde'); if (error) return null; return data ? String(data).slice(0, 10) : null; },
+      async definirCobrancaDesde(d) { return ok(await sb.rpc('definir_cobranca_desde', { p_data: d })); },
       async lerDocumentoIA(caminho, ctx) { const { data, error } = await sb.functions.invoke('ler-documento', { body: { caminho, ...ctx } }); if (error) throw error; return data; },
       async excluirUsuario(email, motivo) { return ok(await sb.rpc('excluir_usuario', { p_email: email, p_motivo: motivo || null })); },
       async statusContas() { const { data, error } = await sb.rpc('status_contas'); if (error) { console.warn('status_contas indisponível', error); return []; } return data || []; },
@@ -217,6 +220,14 @@
         for (const f of [70793000, 70793001, 70764000]) if (!st.usuario_uts.find((x) => x.email === 'rayssa.lourenco@manserv.com.br' && x.id_folha === f)) st.usuario_uts.push({ email: 'rayssa.lourenco@manserv.com.br', id_folha: f, ativo: true, origem: 'manual' });
         st.v7 = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
       }
+      // atualização 9: Adm UT (coluna ADMINISTRATIVO da planilha de UTs)
+      if (!st.v9) {
+        const adms = [['mayara.s.fernandes@manserv.com.br', 'Mayara Fernandes'], ['patrick.azeredo@manserv.com.br', 'Patrick Azeredo'], ['gabriele.nunes@manserv.com.br', 'Gabriele Nunes'], ['lohanna.gomes@manserv.com.br', 'Lohanna Gomes']];
+        for (const [email, nome] of adms) if (!st.usuarios.find((x) => x.email === email)) st.usuarios.push({ email, nome, perfil: 'usuario', acesso_geral: false, ativo: true, aliases: [nome.toUpperCase()], adm_ut: true, geop: false, gestor_planos: false });
+        const r = st.usuarios.find((x) => x.email === 'rayssa.lourenco@manserv.com.br'); if (r) { r.adm_ut = true; r.aliases = ['RAYSSA LOURENCO']; }
+        recalc(st);
+        st.v9 = true; try { localStorage.setItem(CHAVE, JSON.stringify(st)); } catch (e) { /* ignora */ }
+      }
       // atualização 2: plano de ação
       if (!st.planos) {
         st.planos = []; st.seq = { plano: 0, ativ: 0, reg: 0 };
@@ -234,8 +245,9 @@
       for (const u of s.usuarios) {
         if (u.acesso_geral || u.perfil !== 'usuario') continue;
         for (const t of s.uts) {
-          const g = String(t.geop || '').toUpperCase().trim(), c = String(t.coordenador || '').toUpperCase().trim();
-          if ((u.aliases || []).includes(g) || (u.aliases || []).includes(c)) {
+          const g = String(t.geop || '').toUpperCase().trim(), c = String(t.coordenador || '').toUpperCase().trim(), a = String(t.administrativo || '').toUpperCase().trim();
+          const al = u.aliases || [];
+          if (u.adm_ut ? al.includes(a) : (al.includes(g) || al.includes(c))) {
             if (!s.usuario_uts.find((x) => x.email === u.email && x.id_folha === t.id_folha)) { s.usuario_uts.push({ email: u.email, id_folha: t.id_folha, ativo: true, origem: 'planilha' }); n++; }
           }
         }
@@ -254,7 +266,7 @@
     const exigeAdmin = () => { if (!ehAdmin()) throw new Error('Apenas administradores podem realizar alterações.'); };
     const garantirUT = (id, nome) => { const s = carregar(); if (!s.uts.find((t) => t.id_folha === id)) s.uts.push({ id_folha: id, nome: nome || 'UT ' + id, status: 'NÃO MAPEADA' }); };
     const maisLongo = (a, b) => (String(b || '').length > String(a || '').length ? b : a);
-    const gestor = () => { const u = eu(); return !!(u && (u.perfil === 'admin' || u.gestor_planos || u.geop)); };
+    const gestor = () => { const u = eu(); return !!(u && !u.adm_ut && (u.perfil === 'admin' || u.gestor_planos || u.geop)); };
     const ehGeop = () => { const u = eu(); return !!(u && u.perfil === 'usuario' && u.geop); };
     // usuários com vínculo nas UTs da carteira do GEOP
     const visiveisUsuarios = () => { const v = visiveis(); if (!v) return null; if (!ehGeop()) return new Set([eu().email]); return new Set(carregar().usuario_uts.filter((x) => x.ativo && v.has(x.id_folha)).map((x) => x.email)); };
@@ -278,7 +290,7 @@
     const medTratar = (id) => {
       const s = carregar(); const n = s.med.n.find((x) => x.id === +id); if (!n) throw new Error('Notificação não encontrada.');
       const v = visiveis(); if (!(ehAdmin() || ((!v || v.has(n.id_folha)) && !ehGeop()))) throw new Error('Somente o coordenador da UT (ou um administrador) registra a medida.');
-      if (['Concluída', 'Não aplicada'].includes(n.status)) throw new Error('Esta notificação já foi finalizada.');
+      if (['Concluída', 'Não aplicada', 'Coberta por atestado'].includes(n.status)) throw new Error('Esta notificação já foi finalizada.');
       return n;
     };
     const medBib = (n, d, origem) => {
@@ -342,7 +354,7 @@
         s.contas[email] = { hash: await U.sha256(email + '|' + senha), criado: new Date().toISOString() };
         salvar(); sessionStorage.removeItem('gam_demo_recuperacao');
       },
-      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !!u.gestor_planos || u.perfil === 'admin' || !!u.geop, geop: !!u.geop } : null; },
+      async perfil() { const u = eu(); return u ? { email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, ativo: u.ativo, gestor_planos: !u.adm_ut && (!!u.gestor_planos || u.perfil === 'admin' || !!u.geop), geop: !!u.geop, adm_ut: !!u.adm_ut } : null; },
       async ocorrencias() {
         const v = visiveis(); const s = carregar();
         return Object.values(s.ocorrencias).filter((o) => !v || v.has(o.id_folha));
@@ -411,7 +423,7 @@
         exigeAdmin(); const s = carregar(); const email = u.email.toLowerCase();
         const atual = s.usuarios.find((x) => x.email === email);
         if (novo && atual) throw new Error('Este e-mail já está cadastrado.');
-        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !!u.gestor_planos || !!u.geop, geop: !!u.geop };
+        const reg = { email, nome: u.nome, perfil: u.perfil, acesso_geral: !!u.acesso_geral, ativo: !!u.ativo, aliases: u.aliases || [], gestor_planos: !u.adm_ut && (!!u.gestor_planos || !!u.geop), geop: !!u.geop && !u.adm_ut, adm_ut: !!u.adm_ut && u.perfil === 'usuario' && !u.acesso_geral };
         if (atual) Object.assign(atual, reg); else s.usuarios.push(reg);
         salvar();
       },
@@ -430,7 +442,7 @@
         if (!geral() && !ehGeop()) throw new Error('Sem permissão.');
         const s = carregar(); const v = visiveis(); const vu = visiveisUsuarios();
         return s.usuarios.filter((u) => u.perfil === 'usuario' && u.ativo && (!vu || vu.has(u.email))).sort((a, b) => a.nome.localeCompare(b.nome))
-          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, geop: !!u.geop, ativo: u.ativo, gestor_planos: !!u.gestor_planos, aliases: u.aliases || [],
+          .map((u) => ({ email: u.email, nome: u.nome, perfil: u.perfil, acesso_geral: u.acesso_geral, geop: !!u.geop, ativo: u.ativo, gestor_planos: !!u.gestor_planos, adm_ut: !!u.adm_ut, aliases: u.aliases || [],
             folhas: s.usuario_uts.filter((x) => x.email === u.email && x.ativo && (!v || v.has(x.id_folha))).map((x) => x.id_folha) }));
       },
       async planos() {
@@ -628,6 +640,9 @@
       },
       async avisarMedidas() { throw new Error('O envio de e-mails não funciona no modo demonstração.'); },
       async emailTeste() { throw new Error('O envio de e-mails não funciona no modo demonstração.'); },
+      async enviarConvites() { throw new Error('O envio de e-mails não funciona no modo demonstração.'); },
+      async cobrancaDesde() { return carregar().cobrancaDesde || '2026-12-01'; },
+      async definirCobrancaDesde(d) { exigeAdmin(); const s = carregar(); s.cobrancaDesde = String(d).slice(0, 7) + '-01'; salvar(); return s.cobrancaDesde; },
       async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento) {
         const n = medTratar(id);
         if (n.status !== 'Aberta') throw new Error('Esta notificação já teve a decisão registrada.');

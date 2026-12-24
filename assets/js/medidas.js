@@ -10,7 +10,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente', 'Encaminhada ao Jurídico'];
-  const COR = { 'Aberta': '#ff460a', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Encaminhada ao Jurídico': '#19365b', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b' };
+  const COR = { 'Aberta': '#ff460a', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Encaminhada ao Jurídico': '#19365b', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b', 'Coberta por atestado': '#1f6f8b' };
   // Matriz de consequências Manserv (D-00348-0175.151) · faltas injustificadas (desídia)
   const MATRIZ = { 1: ['A', 'Advertência verbal'], 2: ['B', 'Advertência escrita'], 3: ['B', 'Advertência escrita'], 4: ['C', 'Suspensão de 1 dia'], 5: ['D', 'Suspensão de 3 dias'], 6: ['E', 'Justa causa'] };
   const ESCALA = [['A', 'Advertência verbal'], ['B', 'Advertência escrita'], ['C', 'Suspensão de 1 dia'], ['D', 'Suspensão de 3 dias'], ['E', 'Justa causa']];
@@ -66,13 +66,27 @@
       return;
     }
     if (App.ehAdmin()) {
-      $('acoes').innerHTML = `<button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnTeste" type="button">E-mail de teste</button>
+      $('acoes').innerHTML = `<button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnCobranca" type="button" title="A partir de qual competência os e-mails cobram as notificações">Cobrança por e-mail</button>
+        <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnTeste" type="button">E-mail de teste</button>
         <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnAvisar" type="button">Enviar avisos por e-mail</button>
         <button class="btn btn-primario btn-peq" id="btnGerar" type="button">Gerar notificações</button>`;
       $('btnGerar').onclick = async (e) => {
         e.target.disabled = true;
         try { const r = await DB.gerarMedidas(null); U.toast(`${r.novas} notificação(ões) nova(s), ${r.atualizadas} atualizada(s).`); await desenhar(true); atualizarBadge(); }
         catch (err) { U.toast(err.message, true); } finally { e.target.disabled = false; }
+      };
+      $('btnCobranca').onclick = async () => {
+        const atual = (await DB.cobrancaDesde()) || '2026-12-01';
+        const comps = [...new Set(dados.n.map((n) => String(n.competencia).slice(0, 10)))].sort();
+        if (!comps.includes(atual)) comps.push(atual);
+        const qtd = (c) => dados.n.filter((n) => String(n.competencia).slice(0, 10) >= c && (ABERTOS.includes(n.status) || juridicoPend(n))).length;
+        Planos.dialogo({
+          titulo: 'Cobrança por e-mail', ok: 'Salvar',
+          corpo: `<p style="font-size:13.5px;margin:0 0 8px">Os avisos, os lembretes diários e o relatório semanal só incluem notificações <b>desta competência em diante</b>. As anteriores continuam no site, mas não são cobradas por e-mail.</p>
+            <div class="campo"><label for="cobDesde">Cobrar a partir da competência</label><select id="cobDesde">${comps.sort().map((c) => `<option value="${c}" ${c === atual ? 'selected' : ''}>${U.rotuloCompLongo(c)} (${qtd(c)} em aberto)</option>`).join('')}</select></div>
+            <p class="dica" style="margin:6px 0 0">Na primeira cobrança, o prazo de 7 dias de cada notificação passa a contar da data do e-mail.</p>`,
+          acao: async () => { const v = document.getElementById('cobDesde').value; await DB.definirCobrancaDesde(v); U.toast('Cobrança por e-mail a partir de ' + U.rotuloCompLongo(v) + '.'); }
+        });
       };
       $('btnTeste').onclick = async (e) => {
         e.target.disabled = true;
@@ -103,6 +117,7 @@
     const kpi = (v, rot, d, cls = '') => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
     const papel = App.ehAdmin() ? 'Administração: vê e trata todas as notificações, gera notificações e confere documentos.'
       : App.ehGeop() ? 'GEOP: acompanha as notificações da sua carteira. O tratamento é feito pelos coordenadores.'
+        : App.ehAdmUT() ? 'Adm UT: trata as notificações das suas UTs com as mesmas regras do coordenador: registra a medida, o absenteísmo, a data e anexa o documento assinado.'
         : 'Coordenador: registre se a medida foi aplicada, a data e anexe o documento assinado. O sistema lê o documento e conclui a notificação.';
 
     $('conteudo').innerHTML = `
@@ -112,7 +127,7 @@
         ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="mCart"><option value="">Todas</option>${coords.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
         <div class="ms-rotulo"><span>UTs</span><div id="mUT" class="claro"></div></div>
         <label>Competência<select id="mComp"><option value="">Todas</option>${comps.map((c) => `<option value="${c}">${U.rotuloCompLongo(c)}</option>`).join('')}</select></label>
-        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="juridico">Pendências jurídicas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="todas">Todas</option></select></label>` : ''}
+        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="juridico">Pendências jurídicas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="Coberta por atestado">Cobertas por atestado</option><option value="todas">Todas</option></select></label>` : ''}
         <label class="cresce">Buscar colaborador<input id="mBusca" placeholder="Nome ou RE" value="${U.esc(est.busca)}"></label>
       </section>
       <section class="kpis kpis-5">
@@ -159,7 +174,8 @@
     const detalhe = (n) => `<tr class="det"><td colspan="8"><div class="med-det">
       <div><h4>Faltas da notificação</h4>
         <p><b>Faltas injustificadas:</b> ${n.datas.map((d) => `<span class="tag">${U.dataBR(d)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][U.diaSemana(d)]}</span>`).join('')} <span class="dica">(${U.n1(n.horas)} h)</span></p>
-        <p><b>Coordenador(es) notificado(s):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
+        ${n.datas_atestado && n.datas_atestado.length ? `<div class="msg msg-info" style="margin:8px 0">${n.status === 'Coberta por atestado' ? '<b>Não entra em medida disciplinar.</b> ' : ''}Atestado no Manserv Med para ${n.datas_atestado.map((d) => U.dataBR(String(d).slice(0, 10))).join(', ')}. Esses dias foram retirados da notificação: o atestado apenas não foi ajustado no prazo.</div>` : ''}
+        <p><b>Responsáveis notificados (coordenador e Adm UT):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
         ${n.aplicada === true ? `<p><b>Medida${n.status === 'Encaminhada ao Jurídico' ? ' proposta' : ' aplicada'}:</b> ${U.esc(medidaOc(n))}${n.medida_letra && n.medida_letra.length === 1 ? ` (${n.medida_letra})` : ''}${n.data_aplicacao ? ' em ' + U.dataBR(n.data_aplicacao) : ''}${n.medida_mais_severa ? ' · <b>mais severa que a matriz</b>: ' + U.esc(n.justificativa_severa || '') : ''}</p>` : ''}
         ${n.absenteismo != null ? `<p><b>Absenteísmo acumulado (SIG):</b> ${U.n1(n.absenteismo)}%</p>` : ''}
         ${n.juridico_status ? `<p><b>Jurídico:</b> ${U.esc(n.juridico_status)}${n.chamado_numero ? ' · chamado ' + U.esc(n.chamado_numero) : ''}${n.jc_obs ? ' · ' + U.esc(n.jc_obs) : ''}</p>` : ''}
