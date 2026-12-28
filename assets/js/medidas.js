@@ -114,7 +114,10 @@
     const abertas = todasN.filter((n) => ABERTOS.includes(n.status) || juridicoPend(n));
     const atr = abertas.filter(atrasada);
     const bibF = dados.b.filter((b) => (!escopo || escopo.has(Number(b.id_folha))));
-    const kpi = (v, rot, d, cls = '') => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
+    // cada indicador é um atalho: abre a aba de notificações já filtrada pela situação
+    const kpi = (v, rot, d, cls = '', sit = '') => sit
+      ? `<button type="button" class="kpi kpi-link ${cls} ${est.aba === 'notificacoes' && est.sit === sit ? 'kpi-on' : ''}" data-kpi="${U.esc(sit)}" title="Ver: ${U.esc(rot)}" aria-pressed="${est.aba === 'notificacoes' && est.sit === sit}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></button>`
+      : `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
     const papel = App.ehAdmin() ? 'Administração: vê e trata todas as notificações, gera notificações e confere documentos.'
       : App.ehGeop() ? 'GEOP: acompanha as notificações da sua carteira. O tratamento é feito pelos coordenadores.'
         : App.ehAdmUT() ? 'Adm UT: trata as notificações das suas UTs com as mesmas regras do coordenador: registra a medida, a data e anexa o documento assinado (o absenteísmo do SIG é opcional).'
@@ -131,12 +134,12 @@
         <label class="cresce">Buscar colaborador<input id="mBusca" placeholder="Nome ou RE" value="${U.esc(est.busca)}"></label>
       </section>
       <section class="kpis kpis-5">
-        ${kpi(U.n0(todasN.length), 'Notificações geradas')}
-        ${kpi(U.n0(abertas.length), 'Em aberto', '', abertas.length ? 'kpi-alerta' : '')}
-        ${kpi(U.n0(atr.length), 'Com prazo vencido', 'prazo de 7 dias', atr.length ? 'kpi-alerta' : '')}
-        ${kpi(U.n0(todasN.filter((n) => n.status === 'Concluída').length), 'Concluídas', 'documento confirmado')}
-        ${kpi(U.n0(todasN.filter((n) => n.status === 'Não aplicada').length), 'Não aplicadas', 'com justificativa')}
-        ${kpi(U.n0(todasN.filter(juridicoPend).length), 'Pendências jurídicas', 'chamado ou parecer', todasN.some((n) => n.juridico_status === 'Chamado pendente') ? 'kpi-alerta' : '')}
+        ${kpi(U.n0(todasN.length), 'Notificações geradas', '', '', 'todas')}
+        ${kpi(U.n0(abertas.length), 'Em aberto', '', abertas.length ? 'kpi-alerta' : '', 'abertas')}
+        ${kpi(U.n0(atr.length), 'Com prazo vencido', 'prazo de 7 dias', atr.length ? 'kpi-alerta' : '', 'atrasadas')}
+        ${kpi(U.n0(todasN.filter((n) => n.status === 'Concluída').length), 'Concluídas', 'documento confirmado', '', 'Concluída')}
+        ${kpi(U.n0(todasN.filter((n) => n.status === 'Não aplicada').length), 'Não aplicadas', 'com justificativa', '', 'Não aplicada')}
+        ${kpi(U.n0(todasN.filter(juridicoPend).length), 'Pendências jurídicas', 'chamado ou parecer', todasN.some((n) => n.juridico_status === 'Chamado pendente') ? 'kpi-alerta' : '', 'juridico')}
       </section>
       <p class="aviso-papel">${U.esc(papel)}</p>
       <div class="abas" role="tablist">
@@ -154,6 +157,10 @@
     U.multiSelect($('mUT'), { opcoes: utsCom, valores: est.ut, todos: 'Todas as UTs', rotuloPlural: 'UTs selecionadas', id: 'mUTbtn', onChange: (v) => { est.ut = v; desenhar(); } });
     $('mBusca').oninput = (e) => { est.busca = e.target.value; clearTimeout(desenhar._t); desenhar._t = setTimeout(() => { desenhar(); const b = $('mBusca'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 350); };
     document.querySelectorAll('[data-aba]').forEach((b) => b.onclick = () => { est.aba = b.dataset.aba; desenhar(); });
+    document.querySelectorAll('[data-kpi]').forEach((b) => b.onclick = () => {
+      est.aba = 'notificacoes'; est.sit = b.dataset.kpi; desenhar();
+      const alvo = document.getElementById('painelMed'); if (alvo && alvo.scrollIntoView) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     ({ notificacoes: () => abaNotificacoes(lista), biblioteca: () => abaBiblioteca(bibF), painel: () => abaPainel(todasN) })[est.aba]();
   }
 

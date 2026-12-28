@@ -627,3 +627,10 @@ tr.linha-alerta td{background:#fff7f4}
 .tut-pontos span.on{background:#ff460a;width:18px;border-radius:4px}
 .tut-bot{display:flex;gap:8px;align-items:center}
 @media (max-width:700px){.tut-card{left:12px!important;right:12px;top:auto!important;bottom:12px;width:auto!important;transform:none!important}}
+
+/* Indicadores clicáveis (Medidas disciplinares) */
+button.kpi.kpi-link{font:inherit;color:inherit;text-align:center;cursor:pointer;width:100%;border:0;background:#fff}
+button.kpi.kpi-link .r{text-decoration:underline;text-decoration-color:transparent;transition:text-decoration-color .15s}
+button.kpi.kpi-link:hover .r{text-decoration-color:currentColor}
+button.kpi.kpi-link:focus-visible{outline:2px solid #ff460a;outline-offset:2px}
+button.kpi.kpi-on{box-shadow:inset 0 0 0 2px #ff460a}
