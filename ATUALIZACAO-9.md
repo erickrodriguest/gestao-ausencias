@@ -3,7 +3,7 @@
 ## O que já foi feito no Supabase (não precisa rodar nada)
 Os arquivos `15_adm_ut_usuarios_cobranca.sql`, `16_convites_por_email.sql` e `17_geop_diniz_atestado_sem_medida.sql` já foram aplicados. Eles ficam na pasta `supabase` só como registro.
 
-- **Novo perfil Adm UT.** Quem tem esse perfil vê apenas **Medidas disciplinares** e **Atestados**, com as mesmas regras do coordenador: registra a medida, informa o absenteísmo, anexa o documento e registra o chamado e o parecer do Jurídico. Também recebe os avisos, os lembretes e o alerta jurídico das suas UTs. Não tem acesso ao Plano de Ação, ao Dashboard nem a Sugestões.
+- **Novo perfil Adm UT.** Quem tem esse perfil vê apenas **Medidas disciplinares** e **Atestados**, com as mesmas regras do coordenador: registra a medida, anexa o documento e registra o chamado e o parecer do Jurídico. Também recebe os avisos, os lembretes e o alerta jurídico das suas UTs. Não tem acesso ao Plano de Ação, ao Dashboard nem a Sugestões.
 - **UTs atualizadas** com a planilha "Relação UTs Gerencia CH e TL": são 68 UTs ao todo, incluindo 9 novas (Vale, GE Celma, Rios D'Or, Shoppings e Rio Design).
 - **Coordenadores novos:** Wesley Silva, Daniel Victor e Elaine Barrozo.
 - **Adm UT (coluna ADMINISTRATIVO):** Geovanna Oliveira, Mayara Fernandes, Patrick Azeredo, Lohanna Gomes, Gabriele Nunes, Maria Alvarenga, Guillermo Silva, Rayssa Lourenço, Katia Santos e Nathalia Lemos. Erick Rodrigues continua como administrador.

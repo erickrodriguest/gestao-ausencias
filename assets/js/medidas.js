@@ -117,7 +117,7 @@
     const kpi = (v, rot, d, cls = '') => `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
     const papel = App.ehAdmin() ? 'Administração: vê e trata todas as notificações, gera notificações e confere documentos.'
       : App.ehGeop() ? 'GEOP: acompanha as notificações da sua carteira. O tratamento é feito pelos coordenadores.'
-        : App.ehAdmUT() ? 'Adm UT: trata as notificações das suas UTs com as mesmas regras do coordenador: registra a medida, o absenteísmo, a data e anexa o documento assinado.'
+        : App.ehAdmUT() ? 'Adm UT: trata as notificações das suas UTs com as mesmas regras do coordenador: registra a medida, a data e anexa o documento assinado (o absenteísmo do SIG é opcional).'
         : 'Coordenador: registre se a medida foi aplicada, a data e anexe o documento assinado. O sistema lê o documento e conclui a notificação.';
 
     $('conteudo').innerHTML = `
@@ -253,8 +253,8 @@
     const hist = historico(n);
     const g = gaveta('Registrar medida disciplinar', `${cabecalho(n)}
       <div class="med-hist"><b>Histórico na biblioteca:</b> ${hist.length ? hist.map((b) => `<span class="tag">${U.esc(medidaOc(b))} · ${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span>`).join('') : 'nenhuma medida registrada no sistema. Confira o histórico do colaborador antes de escolher a ocorrência.'}</div>
-      <div class="campo"><label for="gAbs">Absenteísmo acumulado do colaborador (SIG) *</label><div style="display:flex;align-items:center;gap:6px;max-width:180px"><input type="text" inputmode="decimal" id="gAbs" maxlength="6" placeholder="Ex.: 12,5"><span>%</span></div>
-        <span class="dica">Consulte o SIG. A decisão de aplicar ou não a medida é sua; o valor fica registrado.</span></div>
+      <div class="campo"><label for="gAbs">Absenteísmo acumulado do colaborador (SIG) <span style="font-weight:400;color:#6b6b6b">· opcional</span></label><div style="display:flex;align-items:center;gap:6px;max-width:180px"><input type="text" inputmode="decimal" id="gAbs" maxlength="6" placeholder="Ex.: 12,5"><span>%</span></div>
+        <span class="dica">Informativo, para apoiar a decisão: consulte o SIG antes de decidir. Um absenteísmo alto reforça a medida; um baixo pode indicar caso isolado. Recomendamos informar sempre, porque o valor fica no histórico do colaborador e ajuda a sustentar a decisão.</span></div>
       <div class="campo"><label>A medida foi aplicada?</label>
         <div class="radios" role="radiogroup"><label><input type="radio" name="gAp" value="sim" checked> Sim, foi aplicada</label><label><input type="radio" name="gAp" value="nao"> Não foi aplicada</label></div></div>
       <div id="gSim">
@@ -315,20 +315,21 @@
       const sim = q('input[name=gAp]:checked').value === 'sim';
       try {
         const abs = q('#gAbs').value.replace(',', '.');
-        if (abs === '' || isNaN(+abs) || +abs < 0 || +abs > 100) throw new Error('Informe o absenteísmo acumulado do colaborador (0 a 100%), conforme o SIG.');
+        if (abs.trim() !== '' && (isNaN(+abs) || +abs < 0 || +abs > 100)) throw new Error('O absenteísmo acumulado deve ser um número entre 0 e 100%.');
+        const absV = abs.trim() === '' ? null : +abs;
         if (sim) {
           const esc = medidaEscolhida();
           if (esc.severa && q('#gJustS').value.trim().length < 10) throw new Error('Justifique a medida mais severa que a matriz (Obs. 1).');
           const arq = esc.letra === 'E' ? null : q('#gArq').files[0];
           if (arq) validarArquivo(arq);
           const data = esc.letra === 'E' ? null : q('#gData').value;
-          const st = await DB.registrarMedidaMatriz(n.id, true, data, esc.oc, esc.medida, +abs, q('#gObs').value, esc.severa ? q('#gJustS').value : null, ['A', 'B', 'C', 'D'].includes(esc.letra) ? q('#gTre').checked : null);
+          const st = await DB.registrarMedidaMatriz(n.id, true, data, esc.oc, esc.medida, absV, q('#gObs').value, esc.severa ? q('#gJustS').value : null, ['A', 'B', 'C', 'D'].includes(esc.letra) ? q('#gTre').checked : null);
           Object.assign(n, { aplicada: true, ocorrencia: esc.oc, medida_aplicada: esc.medida, medida_letra: esc.letra, dias_suspensao: esc.letra === 'C' ? 1 : esc.letra === 'D' ? 3 : null, data_aplicacao: data, status: st });
           if (st === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
           else if (arq) { await processar(n, arq, g); return; }
           else U.toast('Medida registrada. Anexe o documento assinado para concluir.');
         } else {
-          await DB.registrarMedidaMatriz(n.id, false, null, null, null, +abs, q('#gJust').value, null, null);
+          await DB.registrarMedidaMatriz(n.id, false, null, null, null, absV, q('#gJust').value, null, null);
           U.toast('Registrado: medida não aplicada.');
         }
         g.fechar(); await desenhar(true); atualizarBadge();

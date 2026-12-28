@@ -646,12 +646,13 @@
       async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento) {
         const n = medTratar(id);
         if (n.status !== 'Aberta') throw new Error('Esta notificação já teve a decisão registrada.');
-        if (absenteismo == null || isNaN(absenteismo) || absenteismo < 0 || absenteismo > 100) throw new Error('Informe o absenteísmo acumulado do colaborador (0 a 100%), conforme o SIG.');
+        if (absenteismo != null && (isNaN(absenteismo) || absenteismo < 0 || absenteismo > 100)) throw new Error('O absenteísmo acumulado deve ser um número entre 0 e 100%.');
+        const absTxt = absenteismo == null ? 'não informado' : absenteismo + '%';
         const agora = new Date().toISOString();
         if (!aplicada) {
           if (String(obs || '').trim().length < 10) throw new Error('Explique por que a medida não foi aplicada (ex.: falta abonada depois, colaborador desligado).');
           Object.assign(n, { aplicada: false, absenteismo, observacao: obs.trim(), status: 'Não aplicada', concluido_em: agora, atualizado_em: agora });
-          medReg(n, 'nao_aplicada', `Medida não aplicada (absenteísmo acumulado ${absenteismo}%): ${obs.trim()}`); salvar(); return n.status;
+          medReg(n, 'nao_aplicada', `Medida não aplicada (absenteísmo acumulado: ${absTxt}): ${obs.trim()}`); salvar(); return n.status;
         }
         const LET = { 'Advertência verbal': 'A', 'Advertência escrita': 'B', 'Suspensão de 1 dia': 'C', 'Suspensão de 3 dias': 'D', 'Justa causa': 'E', '1º telegrama de convocação': 'T1', '2º telegrama de convocação': 'T2' };
         const MAT = { 1: 'A', 2: 'B', 3: 'B', 4: 'C', 5: 'D', 6: 'E' };
@@ -669,7 +670,7 @@
         if (!data) throw new Error('Informe a data em que a medida foi aplicada.');
         if (data > new Date().toISOString().slice(0, 10)) throw new Error('A data de aplicação não pode ser futura.');
         Object.assign(n, { data_aplicacao: data, status: 'Aguardando documento' });
-        medReg(n, 'aplicada', `${ocorrencia ? ocorrencia + 'ª ocorrência: ' : ''}${medida} em ${U.dataBR(data)} (absenteísmo acumulado ${absenteismo}%). Aguardando o documento assinado.`); salvar(); return n.status;
+        medReg(n, 'aplicada', `${ocorrencia ? ocorrencia + 'ª ocorrência: ' : ''}${medida} em ${U.dataBR(data)} (absenteísmo acumulado: ${absTxt}). Aguardando o documento assinado.`); salvar(); return n.status;
       },
       async registrarChamadoJuridico(id, numero) {
         const s = carregar(); const n = s.med.n.find((x) => x.id === +id); const v = visiveis();
