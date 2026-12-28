@@ -290,7 +290,7 @@
     const medTratar = (id) => {
       const s = carregar(); const n = s.med.n.find((x) => x.id === +id); if (!n) throw new Error('Notificação não encontrada.');
       const v = visiveis(); if (!(ehAdmin() || ((!v || v.has(n.id_folha)) && !ehGeop()))) throw new Error('Somente o coordenador da UT (ou um administrador) registra a medida.');
-      if (['Concluída', 'Não aplicada', 'Coberta por atestado'].includes(n.status)) throw new Error('Esta notificação já foi finalizada.');
+      if (['Concluída', 'Não aplicada', 'Coberta por atestado', 'Falta abonada'].includes(n.status)) throw new Error('Esta notificação já foi finalizada.');
       return n;
     };
     const medBib = (n, d, origem) => {
