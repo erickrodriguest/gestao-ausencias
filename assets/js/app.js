@@ -179,9 +179,10 @@
     let html = App.ehAdmUT() ? item('medidas') + item('atestados')
       : item('medidas') + item('atestados') + item('planos') + '<div class="grupo">Análises</div>' + item('dashboard') + item('sugestoes');
     if (App.ehAdmin()) html += '<div class="grupo">Administração</div>' + item('importar') + item('acessos') + item('historico') + item('duvidas');
-    html += `<div class="grupo">Ajuda</div><a class="item" href="#" id="btnTutorial" data-tutorial>${U.SVG.duv || ''}<span>Tutorial do sistema</span></a>`;
+    html += `<div class="grupo">Ajuda</div><a class="item" href="#" id="btnTutorial" data-tutorial>${U.SVG.duv || ''}<span>Tutorial do sistema</span></a><a class="item" href="#" id="btnNovidades">${U.SVG.duv || ''}<span>Novidades</span></a>`;
     $('nav').innerHTML = html;
     $('btnTutorial').addEventListener('click', (e) => { e.preventDefault(); if (window.Tutorial) Tutorial.abrir(true); });
+    $('btnNovidades').addEventListener('click', (e) => { e.preventDefault(); if (window.Novidades) Novidades.abrir(true); });
     const tipo = App.tipoPerfil(p);
     const iniciais = String(p.nome || p.email).split(/\s+/).filter(Boolean).map((x) => x[0]).slice(0, 2).join('').toUpperCase();
     $('usuario').innerHTML = `<span class="avatar" aria-hidden="true">${U.esc(iniciais)}</span><strong>${U.esc(p.nome)}</strong><span>${U.esc(p.email)}</span>
@@ -247,7 +248,12 @@
     window.addEventListener('hashchange', navegar);
     navegar();
     if (!App.ehAdmUT()) Planos.atualizarBadge();
-    if (window.Tutorial) setTimeout(() => Tutorial.abrir(false), 600);
+    // Primeiro acesso: tutorial. Quem já usa o sistema: aviso de novidades (uma vez por atualização)
+    setTimeout(() => {
+      let tutVisto = true; try { tutVisto = localStorage.getItem('tutorial-v9|' + App.perfil.email) === '1'; } catch (e) { /* ignora */ }
+      if (!tutVisto && window.Tutorial) Tutorial.abrir(false);
+      else if (window.Novidades) Novidades.abrir(false);
+    }, 600);
     Atestados.atualizarBadge();
     Medidas.atualizarBadge();
   }

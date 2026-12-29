@@ -634,3 +634,29 @@ button.kpi.kpi-link .r{text-decoration:underline;text-decoration-color:transpare
 button.kpi.kpi-link:hover .r{text-decoration-color:currentColor}
 button.kpi.kpi-link:focus-visible{outline:2px solid #ff460a;outline-offset:2px}
 button.kpi.kpi-on{box-shadow:inset 0 0 0 2px #ff460a}
+
+/* ---------- Medida por outro motivo (atualização 13) ---------- */
+.tag.tag-outro{background:#19365b;color:#fff}
+.prog-matriz{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#f7f7f7;border-radius:8px;padding:10px 12px}
+.prog-matriz .pm-rot{flex-basis:100%;font-size:12px;color:#6b6b6b}
+.prog-matriz .pm{display:flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:46px;border-radius:8px;background:#fff;border:1px solid #e3e3e3}
+.prog-matriz .pm small{font-size:10.5px;color:#6b6b6b}
+.prog-matriz .pm b{font-size:16px}
+.prog-matriz .pm-E b{color:#9c3022}.prog-matriz .pm-C b,.prog-matriz .pm-D b{color:#b26a00}
+.prog-matriz .pm-vazio{opacity:.45}
+.prog-matriz .pm-on{border:2px solid #ff460a;box-shadow:0 0 0 3px rgba(255,70,10,.15)}
+.prog-matriz .pm-leg{flex-basis:100%;font-size:11.5px;color:#6b6b6b}
+
+/* ---------- Aviso de novidades ---------- */
+.nov{background:#fff;border-radius:12px;width:min(560px,calc(100% - 24px));max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.nov-topo{background:#232323;color:#fff;padding:22px 24px 18px;border-radius:12px 12px 0 0}
+.nov-topo h3{margin:8px 0 2px;font-size:21px}
+.nov-topo small{color:#bdbdbd}
+.nov-selo{display:inline-block;background:#ff460a;color:#fff;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:4px}
+.nov-lista{list-style:none;margin:0;padding:8px 24px}
+.nov-lista li{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f0f0f0}
+.nov-lista li:last-child{border-bottom:0}
+.nov-ic{flex:none;width:32px;height:32px;border-radius:50%;background:#ffe9e0;color:#ff460a;font-weight:700;display:flex;align-items:center;justify-content:center}
+.nov-lista b{font-size:14.5px}
+.nov-lista p{margin:3px 0 0;font-size:13.5px;color:#3a3a3a;line-height:1.45}
+.nov-bot{display:flex;gap:8px;padding:14px 24px 20px;border-top:1px solid #eee}

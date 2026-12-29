@@ -155,6 +155,8 @@
       async avisarMedidas() { return { enviados: ok(await sb.rpc('enfileirar_avisos_novas')) }; },
       async emailTeste(para) { return ok(await sb.rpc('enfileirar_email_teste', { p_para: para })); },
       async enviarConvites(emails) { return ok(await sb.rpc('enviar_convites', { p_emails: emails })); },
+      async registrarMedidaOutros(x) { return ok(await sb.rpc('registrar_medida_outros', { p: x })); },
+      async finalizarImportacao(id, uts) { return ok(await sb.rpc('finalizar_importacao', { p_importacao: id, p_uts: uts })); },
       async cobrancaDesde() { const { data, error } = await sb.rpc('cobranca_desde'); if (error) return null; return data ? String(data).slice(0, 10) : null; },
       async definirCobrancaDesde(d) { return ok(await sb.rpc('definir_cobranca_desde', { p_data: d })); },
       async lerDocumentoIA(caminho, ctx) { const { data, error } = await sb.functions.invoke('ler-documento', { body: { caminho, ...ctx } }); if (error) throw error; return data; },
@@ -296,7 +298,7 @@
     const medBib = (n, d, origem) => {
       const s = carregar(); if (s.med.b.find((b) => b.notificacao_id === n.id)) return;
       s.med.b.push({ id: ++s.med.seq.b, id_contratado: n.id_contratado, nome: n.nome, id_folha: n.id_folha, folha: n.folha, notificacao_id: n.id, documento_id: d.id, medida: n.medida_aplicada, dias_suspensao: n.dias_suspensao, data_aplicacao: n.data_aplicacao, competencia: n.competencia, qtd_faltas: n.qtd_faltas, caminho: d.caminho, origem, registrado_por: eu().email, registrado_em: new Date().toISOString() });
-      const b = s.med.b[s.med.b.length - 1]; Object.assign(b, { ocorrencia: n.ocorrencia || null, medida_letra: n.medida_letra || null, absenteismo: n.absenteismo == null ? null : n.absenteismo });
+      const b = s.med.b[s.med.b.length - 1]; Object.assign(b, { ocorrencia: n.ocorrencia || null, medida_letra: n.medida_letra || null, absenteismo: n.absenteismo == null ? null : n.absenteismo, tipo: n.tipo || 'falta', motivo_fundamentacao: n.motivo_fundamentacao || null, motivo_conduta: n.motivo_conduta || null });
       n.status = 'Concluída'; n.concluido_em = new Date().toISOString();
       if (['C', 'D', 'T2'].includes(n.medida_letra) && !n.juridico_status) { n.juridico_status = 'Chamado pendente'; medReg(n, 'juridico', 'Marco para avaliação de justa causa: abrir chamado no Jurídico.'); }
     };
@@ -671,6 +673,32 @@
         if (data > new Date().toISOString().slice(0, 10)) throw new Error('A data de aplicação não pode ser futura.');
         Object.assign(n, { data_aplicacao: data, status: 'Aguardando documento' });
         medReg(n, 'aplicada', `${ocorrencia ? ocorrencia + 'ª ocorrência: ' : ''}${medida} em ${U.dataBR(data)} (absenteísmo acumulado: ${absTxt}). Aguardando o documento assinado.`); salvar(); return n.status;
+      },
+      async finalizarImportacao() { return { faltas_regularizadas: 0, notificacoes_retiradas: 0, notificacoes_ajustadas: 0 }; },
+      async registrarMedidaOutros(x) {
+        const s = carregar(); const M = s.med; const v = visiveis();
+        if (!(ehAdmin() || ((!v || v.has(x.id_folha)) && !ehGeop()))) throw new Error('Somente o coordenador ou o Adm UT da UT (ou um administrador) registra a medida.');
+        if (!x.id_contratado) throw new Error('Escolha o colaborador.');
+        if (!x.conduta) throw new Error('Escolha a conduta da matriz.');
+        if (String(x.descricao || '').trim().length < 20) throw new Error('Descreva o fato com pelo menos 20 caracteres.');
+        const MC = window.MATRIZ_CONSEQ; const cd = MC.CONDUTAS.find((c) => c.conduta === x.conduta && c.fund === x.fundamentacao);
+        if (!cd) throw new Error('Conduta não encontrada na matriz.');
+        const minimo = MC.medidaDa(cd, x.ocorrencia).letra;
+        if (x.letra < minimo) throw new Error(`A ${x.ocorrencia}ª ocorrência desta fundamentação exige no mínimo a medida ${minimo} da matriz.`);
+        const severa = x.letra > minimo; if (severa && String(x.justificativa_severa || '').trim().length < 10) throw new Error('Medida mais severa que a matriz: justifique (Obs. 1 da matriz).');
+        if (x.letra !== 'E' && !x.data_aplicacao) throw new Error('Informe a data em que a medida foi aplicada.');
+        const agora = new Date().toISOString();
+        const resp = [...new Set(s.usuario_uts.filter((v2) => v2.id_folha === x.id_folha && v2.ativo).map((v2) => v2.email))].filter((e) => { const u = s.usuarios.find((y) => y.email === e); return u && u.ativo && u.perfil === 'usuario' && !u.geop && !u.acesso_geral; });
+        const n = { id: ++M.seq.n, tipo: 'outros', id_contratado: x.id_contratado, nome: x.nome, id_folha: x.id_folha, folha: x.folha, competencia: x.competencia, lote: 1,
+          datas: [], qtd_faltas: 0, horas: 0, anteriores: 0, responsaveis: resp, prazo: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), criado_em: agora, atualizado_em: agora,
+          motivo_base: x.base, motivo_fundamentacao: x.fundamentacao, motivo_conduta: x.conduta, data_fato: x.data_fato, descricao_fato: x.descricao,
+          aplicada: true, ocorrencia: x.ocorrencia, medida_letra: x.letra, medida_aplicada: x.medida, dias_suspensao: x.letra === 'C' ? 1 : x.letra === 'D' ? 3 : null,
+          medida_mais_severa: severa, justificativa_severa: x.justificativa_severa, treinamento_reciclagem: x.treinamento, avisado_em: agora };
+        if (x.letra === 'E') Object.assign(n, { status: 'Encaminhada ao Jurídico', juridico_status: 'Chamado pendente', data_aplicacao: null });
+        else Object.assign(n, { status: 'Aguardando documento', data_aplicacao: x.data_aplicacao });
+        M.n.push(n);
+        medReg(n, 'criacao', `Medida por outro motivo registrada: ${x.fundamentacao} · ${x.conduta}. ${x.ocorrencia}ª ocorrência: ${x.medida}${x.letra === 'E' ? ' proposta (abrir chamado no Jurídico)' : ' em ' + U.dataBR(x.data_aplicacao)}. Fato em ${U.dataBR(x.data_fato)}.`);
+        salvar(); return { id: n.id, status: n.status };
       },
       async registrarChamadoJuridico(id, numero) {
         const s = carregar(); const n = s.med.n.find((x) => x.id === +id); const v = visiveis();

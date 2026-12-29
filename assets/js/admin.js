@@ -147,6 +147,15 @@
     $('resumoImp').textContent = `${validas.length} arquivo(s): ${U.n0(oc)} ausências, ${U.n0(h)} dias de horas${at ? ', ' + U.n0(at) + ' atestados' : ''}${ut ? ', ' + ut + ' UTs' : ''}`;
   }
 
+  // Depois de todos os lotes: faltas que sumiram do relatório (marcação regularizada) saem do sistema
+  async function regularizar(id, a) {
+    const uts = [...new Set([...(a.ocorrencias || []), ...(a.horas || []), ...(a.complementares || []), ...(a.horasComplementares || [])].map((x) => Number(x.id_folha)).filter(Boolean))];
+    try {
+      const r = await DB.finalizarImportacao(id, uts);
+      return r && r.faltas_regularizadas ? `Marcação regularizada: <b>${r.faltas_regularizadas}</b> falta(s) retirada(s)${r.notificacoes_retiradas ? `, ${r.notificacoes_retiradas} notificação(ões) excluída(s)` : ''}${r.notificacoes_ajustadas ? `, ${r.notificacoes_ajustadas} ajustada(s)` : ''}.<br>` : '';
+    } catch (e) { console.warn('Regularização não concluída', e); return '<span style="color:#9c3022">A conferência de marcações regularizadas não terminou. Importe o arquivo de novo para refazer.</span><br>'; }
+  }
+
   async function gravar() {
     const btn = $('btnImportar'); btn.disabled = true; $('btnCancelar').disabled = true; btn.textContent = 'Importando…';
     let erro = false;
@@ -164,7 +173,7 @@
           }
           res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">Atestados: <b>${soma.inseridas}</b> incluído(s), <b>${soma.atualizadas}</b> atualizado(s), ${soma.sem_alteracao} sem alteração. Veja em <a href="#atestados">Atestados</a>.</div>`;
         } else if (a.tipo === 'apdata') {
-          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo: 'apdata_x_sig', linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
+          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo: 'apdata_x_sig', fonte: 'apdata_x_sig', linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
           const total = a.ocorrencias.length + a.complementares.length + a.horasComplementares.length; let feito = 0;
           const passo = () => { barra.style.width = (feito / total * 100) + '%'; };
           const s1 = { inseridas: 0, atualizadas: 0, sem_alteracao: 0 }, s2 = { ...s1 }, s3 = { ...s1 };
@@ -172,7 +181,8 @@
           for (let i = 0; i < a.ocorrencias.length; i += LOTE_OC) { const l = a.ocorrencias.slice(i, i + LOTE_OC); somar(s1, await DB.importarOcorrencias(id, l)); feito += l.length; passo(); }
           for (let i = 0; i < a.complementares.length; i += LOTE_OC) { const l = a.complementares.slice(i, i + LOTE_OC); somar(s2, await DB.complementarOcorrencias(id, l)); feito += l.length; passo(); }
           for (let i = 0; i < a.horasComplementares.length; i += LOTE_H) { const l = a.horasComplementares.slice(i, i + LOTE_H); somar(s3, await DB.complementarHoras(id, l)); feito += l.length; passo(); }
-          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">Atestados e atrasos: <b>${s1.inseridas}</b> incluído(s), <b>${s1.atualizadas}</b> atualizado(s), ${s1.sem_alteracao} sem alteração.
+          const rg = await regularizar(id, a);
+          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">${rg}Atestados e atrasos: <b>${s1.inseridas}</b> incluído(s), <b>${s1.atualizadas}</b> atualizado(s), ${s1.sem_alteracao} sem alteração.
             Faltas de dia inteiro: <b>${s2.inseridas}</b> nova(s) (${s2.sem_alteracao} já existiam). Base de horas: <b>${s3.inseridas}</b> dia(s) incluído(s) (${s3.sem_alteracao} já existiam).</div>`;
         } else if (a.tipo === 'uts') {
           const r = await DB.importarUTs(a.uts);
@@ -181,7 +191,7 @@
         } else {
           const total = a.ocorrencias.length + a.horas.length; let feito = 0;
           const tipo = a.ocorrencias.length && a.horas.length ? 'ocorrencias+horas' : a.ocorrencias.length ? 'ocorrencias' : 'horas_trabalhadas';
-          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo, linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
+          const id = await DB.criarImportacao({ arquivo: a.arquivo, tipo, fonte: a.ocorrencias.length ? (a.fonte || null) : null, linhas: a.linhasLidas, periodo_ini: a.periodo.ini, periodo_fim: a.periodo.fim });
           const soma = { inseridas: 0, atualizadas: 0, sem_alteracao: 0 };
           const acum = (r) => { soma.inseridas += r.inseridas; soma.atualizadas += r.atualizadas; soma.sem_alteracao += r.sem_alteracao; };
           for (let i = 0; i < a.ocorrencias.length; i += LOTE_OC) {
@@ -193,7 +203,8 @@
             const lote = a.horas.slice(i, i + LOTE_H);
             acum(await DB.importarHoras(id, lote)); feito += lote.length; barra.style.width = (feito / total * 100) + '%';
           }
-          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">${a.ocorrencias.length ? `Ausências: <b>${somaOc.inseridas}</b> incluída(s), <b>${somaOc.atualizadas}</b> atualizada(s), ${somaOc.sem_alteracao} sem alteração.` : ''}
+          const rg = a.ocorrencias.length ? await regularizar(id, a) : '';
+          res.innerHTML = `<div class="msg msg-ok" style="margin:8px 0 0">${rg}${a.ocorrencias.length ? `Ausências: <b>${somaOc.inseridas}</b> incluída(s), <b>${somaOc.atualizadas}</b> atualizada(s), ${somaOc.sem_alteracao} sem alteração.` : ''}
             ${a.horas.length ? ` Horas trabalhadas: <b>${soma.inseridas - somaOc.inseridas}</b> dia(s) incluído(s), <b>${soma.atualizadas - somaOc.atualizadas}</b> atualizado(s).` : ''}</div>`;
         }
         a._feito = true;

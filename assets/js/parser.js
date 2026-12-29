@@ -81,7 +81,7 @@
       const tem = (x) => cols.some((k) => k.n === x);
       if (tem('hrsprevistas') && (tem('hrsmedicas') || tem('hrsinjustificadas')) && tem('id folha')) return { r, cols, tipo: 'apdata' };
       if (tem('paciente') && tem('cpf') && tem('status') && (tem('numero ut') || tem('nome da ut'))) return { r, cols, tipo: 'med' };
-      if (tem('id folha') && (tem('id contratado') || tem('nome'))) return { r, cols, tipo: 'ponto' };
+      if (tem('id folha') && (tem('id contratado') || tem('nome'))) return { r, cols, tipo: 'ponto', fonte: tem('log') || tem('data regularizacao') ? 'resumo_ocorrencias' : tem('evento de ponto') ? 'falta_debito_bh' : 'ponto_outro' };
       if (tem('nome ut') && (tem('geop') || tem('coordenador')) && (tem('codigo ut') || tem('coluna1'))) return { r, cols, tipo: 'uts' };
     }
     return null;
@@ -272,9 +272,9 @@
       const faixa = XLSX.utils.decode_range(ws['!ref']);
       const cab = acharCabecalho(ws, faixa); if (!cab) continue;
       res._aba = aba;
-      if (cab.tipo === 'ponto') { lerPonto(ws, faixa, cab, res); res.tipo = res.tipo || 'ponto'; }
+      if (cab.tipo === 'ponto') { lerPonto(ws, faixa, cab, res); res.tipo = res.tipo || 'ponto'; res.fonte = res.fonte || cab.fonte; }
       else if (cab.tipo === 'uts' && !res.uts.length) { lerUTs(ws, faixa, cab, res); res.tipo = res.tipo || 'uts'; }
-      else if (cab.tipo === 'apdata') { lerApdata(ws, faixa, cab, res); res.tipo = res.tipo || 'apdata'; }
+      else if (cab.tipo === 'apdata') { lerApdata(ws, faixa, cab, res); res.tipo = res.tipo || 'apdata'; res.fonte = 'apdata_x_sig'; }
       else if (cab.tipo === 'med') { lerMed(ws, faixa, cab, res); res.tipo = res.tipo || 'med'; }
     }
     res.ocorrencias = Object.values(res._mapa);

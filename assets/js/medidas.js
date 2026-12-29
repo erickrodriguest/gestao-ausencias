@@ -65,11 +65,16 @@
         ${App.ehAdmin() ? 'Execute o arquivo <code>supabase/06_medidas_geop_desempenho.sql</code> no SQL Editor do Supabase (veja o guia da Atualização 6).' : 'Avise a administração para concluir a atualização do sistema.'}<br><small>${U.esc(e.message || '')}</small></div></div>`;
       return;
     }
+    const btnOutros = podeTratar() ? '<button class="btn btn-primario btn-peq" id="btnOutros" type="button" title="Advertência, suspensão ou justa causa por outros motivos da Matriz de Consequências">+ Medida por outro motivo</button>' : '';
+    if (!App.ehAdmin()) $('acoes').innerHTML = btnOutros;
+    const ligarOutros = () => { const b = $('btnOutros'); if (b) b.onclick = () => formOutros(); };
+    ligarOutros();
     if (App.ehAdmin()) {
-      $('acoes').innerHTML = `<button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnCobranca" type="button" title="A partir de qual competência os e-mails cobram as notificações">Cobrança por e-mail</button>
+      $('acoes').innerHTML = btnOutros + ` <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnCobranca" type="button" title="A partir de qual competência os e-mails cobram as notificações">Cobrança por e-mail</button>
         <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnTeste" type="button">E-mail de teste</button>
         <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnAvisar" type="button">Enviar avisos por e-mail</button>
-        <button class="btn btn-primario btn-peq" id="btnGerar" type="button">Gerar notificações</button>`;
+        <button class="btn btn-linha btn-peq" style="color:#fff;border-color:#555;background:transparent" id="btnGerar" type="button">Gerar notificações</button>`;
+      ligarOutros();
       $('btnGerar').onclick = async (e) => {
         e.target.disabled = true;
         try { const r = await DB.gerarMedidas(null); U.toast(`${r.novas} notificação(ões) nova(s), ${r.atualizadas} atualizada(s).`); await desenhar(true); atualizarBadge(); }
@@ -179,8 +184,11 @@
       return b.join(' ');
     };
     const detalhe = (n) => `<tr class="det"><td colspan="8"><div class="med-det">
-      <div><h4>Faltas da notificação</h4>
-        <p><b>Faltas injustificadas:</b> ${n.datas.map((d) => `<span class="tag">${U.dataBR(d)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][U.diaSemana(d)]}</span>`).join('')} <span class="dica">(${U.n1(n.horas)} h)</span></p>
+      <div>${n.tipo === 'outros' ? `<h4>Motivo da medida</h4>
+        <p><b>${U.esc(n.motivo_fundamentacao || '')}</b> · ${U.esc(n.motivo_base || '')}<br>${U.esc(n.motivo_conduta || '')}</p>
+        <p><b>Data do fato:</b> ${n.data_fato ? U.dataBR(String(n.data_fato).slice(0, 10)) : '-'}</p>
+        <p><b>Descrição do fato:</b> ${U.esc(n.descricao_fato || '')}</p>` : `<h4>Faltas da notificação</h4>
+        <p><b>Faltas injustificadas:</b> ${n.datas.map((d) => `<span class="tag">${U.dataBR(d)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][U.diaSemana(d)]}</span>`).join('')} <span class="dica">(${U.n1(n.horas)} h)</span></p>`}
         ${n.datas_atestado && n.datas_atestado.length ? `<div class="msg msg-info" style="margin:8px 0">${n.status === 'Coberta por atestado' ? '<b>Não entra em medida disciplinar.</b> ' : ''}Atestado no Manserv Med para ${n.datas_atestado.map((d) => U.dataBR(String(d).slice(0, 10))).join(', ')}. Esses dias foram retirados da notificação: o atestado apenas não foi ajustado no prazo.</div>` : ''}
         ${n.datas_abonadas && n.datas_abonadas.length ? `<div class="msg msg-info" style="margin:8px 0">${n.status === 'Falta abonada' ? '<b>Não entra em medida disciplinar.</b> ' : ''}Falta abonada no ponto em ${n.datas_abonadas.map((d) => U.dataBR(String(d).slice(0, 10))).join(', ')}. ${n.status === 'Falta abonada' ? 'A notificação foi encerrada automaticamente.' : 'Esses dias saíram da notificação; os demais continuam em aberto.'}</div>` : ''}
         <p><b>Responsáveis notificados (coordenador e Adm UT):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
@@ -200,8 +208,8 @@
       <div class="card-topo"><div><h3>Notificações de medida disciplinar</h3><div class="ajuda">${lista.length} notificação(ões) · uma por colaborador e competência · prazo de 7 dias para aplicar a medida (imediatidade)</div></div>
         <div class="ferr"><button type="button" id="mCsv">Exportar CSV</button></div></div>
       ${lista.length ? `<div class="tabela-wrap" style="max-height:none"><table class="t t-med"><thead><tr><th>Colaborador</th><th>UT</th><th>Comp.</th><th class="num">Faltas</th><th>Prazo</th><th>Situação</th><th></th></tr></thead><tbody>
-        ${lista.map((n) => `<tr class="${atrasada(n) ? 'linha-alerta' : ''}"><td><b>${U.esc(n.nome || '-')}</b><br><small>RE ${n.id_contratado}${n.lote > 1 ? ` · ${n.lote}ª notificação na competência` : ''}</small></td>
-          <td><small>${U.esc(n.folha || App.nomeUT(n.id_folha))}</small></td><td>${U.rotuloComp(n.competencia)}</td><td class="num"><b>${n.qtd_faltas}</b></td>
+        ${lista.map((n) => `<tr class="${atrasada(n) ? 'linha-alerta' : ''}"><td><b>${U.esc(n.nome || '-')}</b><br><small>RE ${n.id_contratado}${n.tipo === 'outros' ? ` · <span title="${U.esc(n.motivo_conduta || '')}">${U.esc(n.motivo_fundamentacao || 'Outro motivo')}</span>` : n.lote > 1 ? ` · ${n.lote}ª notificação na competência` : ''}</small></td>
+          <td><small>${U.esc(n.folha || App.nomeUT(n.id_folha))}</small></td><td>${U.rotuloComp(n.competencia)}</td><td class="num">${n.tipo === 'outros' ? '<span class="tag tag-outro">Outro motivo</span>' : `<b>${n.qtd_faltas}</b>`}</td>
           <td style="${atrasada(n) ? 'color:#c62828;font-weight:600' : ''}">${ABERTOS.includes(n.status) ? U.dataBR(n.prazo) : '-'}</td>
           <td>${situacao(n)}</td><td style="text-align:right;white-space:nowrap">${acoes(n)}</td></tr>${est.abertos.has(n.id) ? detalhe(n) : ''}`).join('')}
       </tbody></table></div>` : `<div class="vazio">${dados.n.length ? 'Nenhuma notificação para os filtros selecionados.' : 'Nenhuma notificação ainda. Elas são geradas automaticamente quando a administração importa relatórios de ponto com faltas injustificadas.'}</div>`}
@@ -246,7 +254,7 @@
   }
 
   const cabecalho = (n) => `<div class="med-cab"><b>${U.esc(n.nome || '')}</b> · RE ${n.id_contratado}<br><small>${U.esc(n.folha || App.nomeUT(n.id_folha))} · competência ${U.rotuloComp(n.competencia)}</small>
-    <div style="margin-top:6px">${n.datas.map((d) => `<span class="tag">${U.dataBR(d)}</span>`).join('')}</div>
+    <div style="margin-top:6px">${n.tipo === 'outros' ? `<span class="tag">${U.esc(n.motivo_fundamentacao || 'Outro motivo')}</span>` : n.datas.map((d) => `<span class="tag">${U.dataBR(d)}</span>`).join('')}</div>
     </div>`;
 
   const campoArquivo = `<div class="campo"><label>Documento da medida, assinado pelo colaborador</label>
@@ -254,7 +262,7 @@
     <span class="dica">PDF, Word ou foto (até 10 MB). O sistema lê o documento e confere o <b>nome do colaborador</b>, o <b>tipo de medida</b> e a <b>data de aplicação</b>. Prefira o PDF gerado no computador.</span></div>`;
 
   // Histórico do colaborador na biblioteca (referência para escolher a ocorrência)
-  const historico = (n) => dados.b.filter((b) => String(b.id_contratado) === String(n.id_contratado)).sort((a, b) => String(a.data_aplicacao).localeCompare(String(b.data_aplicacao)));
+  const historico = (n) => dados.b.filter((b) => String(b.id_contratado) === String(n.id_contratado) && b.tipo !== 'outros').sort((a, b) => String(a.data_aplicacao).localeCompare(String(b.data_aplicacao)));
   const proximaOc = (n) => Math.min(6, historico(n).filter((b) => b.ocorrencia).reduce((m, b) => Math.max(m, b.ocorrencia), 0) + 1);
 
   function formRegistrar(n) {
@@ -340,6 +348,122 @@
           await DB.registrarMedidaMatriz(n.id, false, null, null, null, absV, q('#gJust').value, null, null);
           U.toast('Registrado: medida não aplicada.');
         }
+        g.fechar(); await desenhar(true); atualizarBadge();
+      } catch (err) { U.msg(q('#gMsg'), 'erro', err.message); btn.disabled = false; }
+    };
+  }
+
+  // ------------------------------------------------------------ medida por outro motivo (Matriz de Consequências)
+  const compDe = (d) => { const [y, m, dd] = d.split('-').map(Number); const dt = new Date(y, m - 1 + (dd >= 16 ? 1 : 0), 1); return `${dt.getFullYear()}-${U.pad(dt.getMonth() + 1)}-01`; };
+  function colaboradores() {
+    const m = new Map();
+    const add = (re, nome, id_folha, folha, data) => {
+      if (!re) return; const k = String(re); const x = m.get(k);
+      if (!x) m.set(k, { re: k, nome: nome || '', id_folha, folha, data: data || '' });
+      else { if (String(nome || '').length > x.nome.length) x.nome = nome; if ((data || '') >= x.data && id_folha) { x.id_folha = id_folha; x.folha = folha; x.data = data || x.data; } }
+    };
+    for (const o of App.oc || []) add(o.id_contratado, o.nome, o.id_folha, o.folha, o.data);
+    for (const n of dados.n) add(n.id_contratado, n.nome, n.id_folha, n.folha, String(n.criado_em || '').slice(0, 10));
+    // os dados já chegam filtrados pelas UTs do usuário (regras do banco)
+    return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome));
+  }
+
+  function formOutros() {
+    const MC = window.MATRIZ_CONSEQ; const lista = colaboradores();
+    const funds = [...new Set(MC.CONDUTAS.map((c) => c.fund))];
+    const g = gaveta('Medida disciplinar por outro motivo', `
+      <p class="dica" style="margin:0">Para advertências, suspensões ou justa causa que <b>não</b> são por faltas. A medida segue a <b>Matriz de Consequências</b> (D-00348-0175.151). Faltas injustificadas e abandono de emprego continuam pelas notificações automáticas.</p>
+      <div class="campo"><label for="oColab">Colaborador *</label>
+        <input id="oColab" list="oColabs" placeholder="Digite o nome ou o RE" autocomplete="off">
+        <datalist id="oColabs">${lista.map((c) => `<option value="${U.esc(c.nome)} · RE ${c.re}"></option>`).join('')}</datalist>
+        <div id="oColabInfo" class="dica"></div></div>
+      <div class="grade-form">
+        <div class="campo"><label for="oFund">Fundamentação *</label><select id="oFund"><option value="">Selecione</option>${funds.map((f) => `<option>${U.esc(f)}</option>`).join('')}</select></div>
+        <div class="campo"><label for="oData">Data do fato *</label><input type="date" id="oData" max="${hoje()}" value="${hoje()}"></div>
+      </div>
+      <div class="campo"><label for="oCond">Comportamento / conduta *</label><select id="oCond" disabled><option value="">Escolha a fundamentação primeiro</option></select></div>
+      <div id="oProg"></div>
+      <div id="oHist" class="med-hist hidden"></div>
+      <div class="grade-form">
+        <div class="campo"><label for="oOc">Ocorrência nesta fundamentação *</label><select id="oOc">${[1, 2, 3, 4, 5, 6].map((o) => `<option value="${o}">${o}ª ocorrência</option>`).join('')}</select>
+          <span class="dica">Conte as medidas já aplicadas ao colaborador por esta mesma fundamentação (ex.: só insubordinação). Medidas por faltas não entram na conta.</span></div>
+        <div class="campo"><label>Medida pela matriz</label><div id="oMatriz" class="matriz-res">-</div></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="oSevera"> Aplicar medida mais severa que a matriz (Obs. 1)</label>
+      <div id="oSeveraC" class="hidden"><div class="grade-form">
+        <div class="campo"><label for="oMedS">Medida mais severa *</label><select id="oMedS"></select></div>
+        <div class="campo"><label for="oJustS">Justificativa *</label><input id="oJustS" placeholder="Por que a medida mais severa"></div></div></div>
+      <div class="campo"><label for="oDesc">Descrição do fato *</label><textarea id="oDesc" rows="3" placeholder="O que aconteceu, onde, quem presenciou e quais evidências existem (relato, foto, B.O., registro do sistema)"></textarea></div>
+      <div id="oAplic"><div class="grade-form">
+        <div class="campo"><label for="oDataAp">Data em que foi aplicada *</label><input type="date" id="oDataAp" max="${hoje()}" value="${hoje()}"></div>
+        <div class="campo" id="oTreC"><label class="chk" style="margin-top:22px"><input type="checkbox" id="oTre"> Treinamento específico refeito (Obs. 3)</label></div></div>
+        ${campoArquivo.replace('id="gArq"', 'id="oArq"')}
+        <p class="dica">Sem o documento, a medida fica como <b>“Aguardando documento”</b> e os lembretes diários continuam.</p></div>
+      <div id="oJC" class="hidden"><div class="leitura nok" style="margin-top:0"><b>Justa causa: precisa de aprovação do Jurídico</b><p>Ao salvar, a medida fica como <b>“Encaminhada ao Jurídico”</b> e você recebe o alerta para abrir o chamado. A dispensa só é registrada depois do parecer “JC aprovada”. Os desligamentos por justa causa devem ter evidências comprobatórias.</p></div></div>
+      <div id="oObsG"></div>
+      <div id="gRes"></div>`, 'Registrar medida');
+    g.raiz.querySelector('.drawer').classList.add('drawer-largo');
+    const { q } = g;
+    const colab = () => { const v = q('#oColab').value; const re = (v.match(/RE\s*(\d+)/) || [])[1] || (/^\d+$/.test(v.trim()) ? v.trim() : ''); return lista.find((c) => c.re === re) || null; };
+    const conduta = () => MC.porId(q('#oCond').value);
+    // a ocorrência é contada por fundamentação: insubordinação conta só insubordinação; faltas seguem o fluxo próprio
+    const histConduta = (c, cd) => (c && cd ? dados.b.filter((b) => String(b.id_contratado) === c.re && b.tipo === 'outros' && b.motivo_fundamentacao === cd.fund) : []);
+    const escolha = () => {
+      const cd = conduta(); if (!cd) return null;
+      const oc = +q('#oOc').value; const base = MC.medidaDa(cd, oc);
+      if (q('#oSevera').checked && q('#oMedS').value) return { ...base, letra: q('#oMedS').value, medida: MC.MEDIDA[q('#oMedS').value], severa: true, oc, cd };
+      return { ...base, oc, cd };
+    };
+    const alt = (mudouConduta) => {
+      const c = colab();
+      q('#oColabInfo').innerHTML = c ? `UT: <b>${U.esc(c.folha || App.nomeUT(c.id_folha))}</b>` : (q('#oColab').value ? '<span style="color:#9c3022">Escolha um colaborador da lista.</span>' : '');
+      const f = q('#oFund').value;
+      if (mudouConduta === 'fund') {
+        const cs = MC.CONDUTAS.filter((x) => x.fund === f);
+        q('#oCond').innerHTML = cs.length ? (cs.length > 1 ? '<option value="">Selecione</option>' : '') + cs.map((x) => `<option value="${x.id}">${U.esc(x.conduta)}</option>`).join('') : '<option value="">Escolha a fundamentação primeiro</option>';
+        q('#oCond').disabled = !cs.length;
+      }
+      const cd = conduta();
+      if (mudouConduta && cd && c) { const h = histConduta(c, cd); q('#oOc').value = String(Math.min(6, h.reduce((m, b) => Math.max(m, b.ocorrencia || 0), 0) + 1)); }
+      q('#oProg').innerHTML = cd ? `<div class="prog-matriz"><span class="pm-rot">${U.esc(cd.base)} · progressão da matriz</span>${[1, 2, 3, 4, 5, 6].map((o) => { const l = cd.prog[o - 1]; return `<span class="pm ${l ? 'pm-' + l : 'pm-vazio'} ${o === +q('#oOc').value ? 'pm-on' : ''}"><small>${o}ª</small><b>${l || '·'}</b></span>`; }).join('')}<span class="pm-leg">A advertência verbal · B escrita · C suspensão 1 dia · D suspensão 3 dias · E justa causa</span></div>` : '';
+      const h = histConduta(c, cd);
+      q('#oHist').classList.toggle('hidden', !(c && cd));
+      q('#oHist').innerHTML = c && cd ? `<b>Histórico em ${U.esc(cd.fund)}:</b> ${h.length ? h.map((b) => `<span class="tag">${U.esc(medidaOc(b))} · ${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span>`).join('') : 'nenhuma medida por esta fundamentação registrada no sistema.'}` : '';
+      const e = escolha();
+      q('#oMatriz').innerHTML = e ? `<b>${MC.medidaDa(e.cd, e.oc).letra}</b> · ${U.esc(MC.medidaDa(e.cd, e.oc).medida)}` : '-';
+      const lb = e ? MC.medidaDa(e.cd, e.oc).letra : 'E'; const atual = q('#oMedS').value;
+      q('#oMedS').innerHTML = ESCALA.filter(([x]) => x > lb).map(([x, mm]) => `<option value="${x}">${x} · ${mm}</option>`).join('') || '<option value="">Não há medida mais severa</option>';
+      if (atual && [...q('#oMedS').options].some((o) => o.value === atual)) q('#oMedS').value = atual;
+      q('#oSeveraC').classList.toggle('hidden', !q('#oSevera').checked);
+      const letra = e ? e.letra : '';
+      q('#oJC').classList.toggle('hidden', letra !== 'E'); q('#oAplic').classList.toggle('hidden', letra === 'E');
+      q('#oTreC').style.display = ['A', 'B', 'C', 'D'].includes(letra) ? '' : 'none';
+      q('#oObsG').innerHTML = (cd && cd.obs ? `<div class="aviso-jur"><b>Atenção:</b> ${U.esc(cd.obs)}</div>` : '')
+        + (['C', 'D'].includes(letra) ? `<div class="aviso-jur"><b>${letra === 'C' ? 'Suspensão de 1 dia' : 'Suspensão de 3 dias'}:</b> depois do documento confirmado, você recebe um alerta por e-mail para abrir chamado no Jurídico, como nas faltas.</div>` : '');
+    };
+    q('#oColab').oninput = () => alt(true);
+    q('#oFund').onchange = () => alt('fund');
+    q('#oCond').onchange = () => alt(true);
+    ['#oOc', '#oSevera', '#oMedS'].forEach((x) => q(x).onchange = () => alt(false));
+    alt(false);
+    q('[data-ok]').onclick = async (ev) => {
+      const btn = ev.target; btn.disabled = true;
+      try {
+        const c = colab(); if (!c) throw new Error('Escolha o colaborador na lista (nome ou RE).');
+        const e = escolha(); if (!e) throw new Error('Escolha a fundamentação e a conduta da matriz.');
+        if (!q('#oData').value) throw new Error('Informe a data do fato.');
+        if (q('#oDesc').value.trim().length < 20) throw new Error('Descreva o fato com pelo menos 20 caracteres (o que, onde, evidências).');
+        if (e.severa && q('#oJustS').value.trim().length < 10) throw new Error('Justifique a medida mais severa que a matriz (Obs. 1).');
+        const arq = e.letra === 'E' ? null : q('#oArq').files[0];
+        if (arq) validarArquivo(arq);
+        const r = await DB.registrarMedidaOutros({
+          id_contratado: +c.re, nome: c.nome, id_folha: c.id_folha, folha: c.folha, competencia: compDe(q('#oData').value),
+          base: e.cd.base, fundamentacao: e.cd.fund, conduta: e.cd.conduta, data_fato: q('#oData').value, descricao: q('#oDesc').value.trim(),
+          ocorrencia: e.oc, medida: e.medida, letra: e.letra, justificativa_severa: e.severa ? q('#oJustS').value.trim() : null,
+          data_aplicacao: e.letra === 'E' ? null : q('#oDataAp').value, treinamento: ['A', 'B', 'C', 'D'].includes(e.letra) ? q('#oTre').checked : null });
+        if (r.status === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
+        else if (arq) { await carregar(); const n = dados.n.find((x) => x.id === r.id); if (n) { await processar(n, arq, g); return; } }
+        else U.toast('Medida registrada. Anexe o documento assinado para concluir.');
         g.fechar(); await desenhar(true); atualizarBadge();
       } catch (err) { U.msg(q('#gMsg'), 'erro', err.message); btn.disabled = false; }
     };
@@ -441,7 +565,7 @@
       ${cols.length ? `<div class="biblioteca">${cols.map((g) => `<article class="bib">
         <header><div><b>${U.esc(g[0].nome || '')}</b><small>RE ${g[0].id_contratado} · ${U.esc(g[0].folha || App.nomeUT(g[0].id_folha))}</small></div>
           <div class="bib-num"><span><b>${g.length}</b> medida(s)</span><span><b>${ano(g)}</b> nos últimos 12 meses</span></div></header>
-        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaOc(b))}</b>${b.medida_letra && b.medida_letra.length === 1 ? ` <span class="tag">${b.medida_letra}</span>` : ''}<small>Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s)${b.absenteismo != null ? ` · absenteísmo ${U.n1(b.absenteismo)}%` : ''} · ${U.esc(b.origem)}${b.juridico_status ? ` · Jurídico: ${U.esc(b.juridico_status)}${b.chamado_numero ? ' (' + U.esc(b.chamado_numero) + ')' : ''}` : ''}</small></span>
+        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaOc(b))}</b>${b.medida_letra && b.medida_letra.length === 1 ? ` <span class="tag">${b.medida_letra}</span>` : ''}<small>${b.motivo_conduta ? `${U.esc(b.motivo_fundamentacao || '')}: ${U.esc(b.motivo_conduta)} · ` : `Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s)`}${b.absenteismo != null ? ` · absenteísmo ${U.n1(b.absenteismo)}%` : ''} · ${U.esc(b.origem)}${b.juridico_status ? ` · Jurídico: ${U.esc(b.juridico_status)}${b.chamado_numero ? ' (' + U.esc(b.chamado_numero) + ')' : ''}` : ''}</small></span>
           ${b.caminho ? `<a href="#" data-doc="${U.esc(b.caminho)}" class="btn btn-linha btn-mini">Documento</a>` : ''}</li>`).join('')}</ol></article>`).join('')}</div>`
         : '<div class="vazio">Nenhum registro na biblioteca ainda. Os registros entram aqui quando o documento da medida é lido e confirmado.</div>'}
     </section>`;
