@@ -72,7 +72,7 @@
 
   // ------------------------------------------------ relação de colaboradores (Fluig)
   // Aceita o arquivo único da relação (.xlsx com todas as colunas) ou o .csv enxuto do sistema.
-  // Só RE, nome, UT, situação, admissão e demissão saem do navegador; CPF, salário e endereço nunca.
+  // Só RE, nome, cargo, UT, situação, admissão e demissão saem do navegador; CPF, salário e endereço nunca.
   async function relacaoColab() {
     const el = $('relacaoColab'); if (!el) return;
     let st = null; try { st = await DB.relacaoStatus(); } catch (e) { console.warn(e); }
@@ -98,7 +98,7 @@
       const h = cab.split(';').map((x) => x.trim().toLowerCase());
       linhas = resto.map((l) => { const v = l.split(';'); return Object.fromEntries(h.map((k, i) => [k, (v[i] || '').trim()])); });
       if (!h.includes('id_contratado') || !h.includes('nome')) throw new Error('O .csv não é o arquivo do sistema (faltam as colunas id_contratado e nome).');
-      return linhas.map((x) => ({ id_contratado: x.id_contratado, coligada: x.coligada, re: x.re, nome: x.nome, cod_secao: x.cod_secao, situacao: x.situacao, admissao: x.admissao, demissao: x.demissao }));
+      return linhas.map((x) => ({ id_contratado: x.id_contratado, coligada: x.coligada, re: x.re, nome: x.nome, cod_secao: x.cod_secao, situacao: x.situacao, admissao: x.admissao, demissao: x.demissao, funcao: x.funcao || '' }));
     }
     const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
     const ws = wb.Sheets[wb.SheetNames[0]];
@@ -106,12 +106,12 @@
     const iCab = m.findIndex((r) => r.map(norm).includes('RE') && r.map(norm).includes('COD SECAO'));
     if (iCab < 0) throw new Error('Não encontrei as colunas RE e COD SECAO. Envie o arquivo da Relação de Colaboradores.');
     const cab = m[iCab].map(norm), col = (n) => cab.indexOf(n);
-    const c = { col: col('CODIGO COLIGADA'), re: col('RE'), nome: col('FUNCIONARIO'), sec: col('COD SECAO'), sit: col('SITUACAO'), adm: col('ADMISSAO'), dem: col('DEMISSAO') };
+    const c = { col: col('CODIGO COLIGADA'), re: col('RE'), nome: col('FUNCIONARIO'), sec: col('COD SECAO'), sit: col('SITUACAO'), adm: col('ADMISSAO'), dem: col('DEMISSAO'), fun: col('FUNCAO') };
     if (c.col < 0 || c.nome < 0) throw new Error('Faltam as colunas CODIGO COLIGADA ou FUNCIONÁRIO.');
     return m.slice(iCab + 1).filter((r) => String(r[c.re]).trim() && String(r[c.nome]).trim()).map((r) => {
       const re = String(r[c.re]).replace(/\D/g, '').padStart(6, '0'), cl = String(r[c.col]).replace(/\D/g, '');
       return { id_contratado: cl + re, coligada: cl, re, nome: String(r[c.nome]).trim(), cod_secao: String(r[c.sec] || '').trim(),
-        situacao: c.sit >= 0 ? String(r[c.sit]).trim() : '', admissao: c.adm >= 0 ? String(r[c.adm]).slice(0, 10) : '', demissao: c.dem >= 0 ? String(r[c.dem]).slice(0, 10) : '' };
+        situacao: c.sit >= 0 ? String(r[c.sit]).trim() : '', admissao: c.adm >= 0 ? String(r[c.adm]).slice(0, 10) : '', demissao: c.dem >= 0 ? String(r[c.dem]).slice(0, 10) : '', funcao: c.fun >= 0 ? String(r[c.fun]).trim() : '' };
     });
   }
 

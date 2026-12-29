@@ -4,15 +4,14 @@
 // =====================================================================
 (function () {
   const ATUAL = {
-    versao: '2027-01',
-    titulo: 'Novidades no Gestão de Ausências',
+    versao: '2027-01b',
+    titulo: 'Novidades em Medidas disciplinares',
     data: 'Janeiro de 2027',
     itens: [
-      ['+', 'Medida por outro motivo', 'Novo botão em Medidas disciplinares para aplicar advertência, suspensão ou justa causa por motivos que não são faltas (insubordinação, segurança do trabalho, LGPD, entre outros), seguindo a Matriz de Consequências.'],
-      ['✓', 'Falta abonada ou com atestado sai da notificação', 'Se o dia da falta tiver atestado no Manserv Med ou for abonado no ponto, ele sai da notificação automaticamente.'],
-      ['↻', 'Marcação de ponto regularizada', 'Se a marcação do ponto for registrada depois e a falta sumir do relatório reimportado, a notificação daquela falta é retirada do sistema.'],
-      ['%', 'Absenteísmo do SIG opcional', 'O campo continua no formulário como apoio à decisão, mas não é mais obrigatório.'],
-      ['▣', 'Indicadores clicáveis', 'Clique nos números do topo da tela de Medidas para abrir a lista já filtrada.']
+      ['✓', 'O coordenador registra a decisão', 'Em “Registrar decisão”, o coordenador escolhe aplicar ou não a medida e justifica a decisão. A justificativa fica nos detalhes da medida e na biblioteca do colaborador.'],
+      ['▤', 'Aviso pronto em PDF', 'Ao decidir aplicar uma advertência, o sistema gera o aviso no modelo oficial (F-00429), já preenchido. Na suspensão, o aviso (F-00428) é gerado quando o Adm UT informa as datas.'],
+      ['➜', 'Adm UT emite e envia à supervisão', 'O Adm UT recebe um e-mail, abre “Emitir aviso”, informa o início e o retorno da suspensão (quando houver), baixa o PDF, envia à supervisão e confirma o envio. Depois, o documento assinado é anexado para concluir.'],
+      ['Aa', 'Nomes completos dos colaboradores', 'Os nomes cortados do relatório de ponto agora aparecem completos, a partir da Relação de Colaboradores do Fluig, atualizada toda semana. Transferências de UT ficam registradas.']
     ]
   };
   const chave = () => 'novidades-' + ATUAL.versao + '|' + ((App.perfil && App.perfil.email) || '');

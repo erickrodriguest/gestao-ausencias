@@ -9,8 +9,8 @@
 // =====================================================================
 (function () {
   const $ = (id) => document.getElementById(id);
-  const ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente', 'Encaminhada ao Jurídico'];
-  const COR = { 'Aberta': '#ff460a', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Encaminhada ao Jurídico': '#19365b', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b', 'Coberta por atestado': '#1f6f8b', 'Falta abonada': '#2e7d32' };
+  const ABERTOS = ['Aberta', 'Aguardando emissão', 'Aguardando documento', 'Documento divergente', 'Encaminhada ao Jurídico'];
+  const COR = { 'Aberta': '#ff460a', 'Aguardando emissão': '#7b4fb3', 'Aguardando documento': '#e3a400', 'Documento divergente': '#9c3022', 'Encaminhada ao Jurídico': '#19365b', 'Concluída': '#2e7d32', 'Não aplicada': '#6b6b6b', 'Coberta por atestado': '#1f6f8b', 'Falta abonada': '#2e7d32' };
   // Matriz de consequências Manserv (D-00348-0175.151) · faltas injustificadas (desídia)
   const MATRIZ = { 1: ['A', 'Advertência verbal'], 2: ['B', 'Advertência escrita'], 3: ['B', 'Advertência escrita'], 4: ['C', 'Suspensão de 1 dia'], 5: ['D', 'Suspensão de 3 dias'], 6: ['E', 'Justa causa'] };
   const ESCALA = [['A', 'Advertência verbal'], ['B', 'Advertência escrita'], ['C', 'Suspensão de 1 dia'], ['D', 'Suspensão de 3 dias'], ['E', 'Justa causa']];
@@ -125,8 +125,8 @@
       : `<div class="kpi ${cls}"><div class="v">${v}</div><div class="r">${rot}</div><div class="d">${d || ''}</div></div>`;
     const papel = App.ehAdmin() ? 'Administração: vê e trata todas as notificações, gera notificações e confere documentos.'
       : App.ehGeop() ? 'GEOP: acompanha as notificações da sua carteira. O tratamento é feito pelos coordenadores.'
-        : App.ehAdmUT() ? 'Adm UT: trata as notificações das suas UTs com as mesmas regras do coordenador: registra a medida, a data e anexa o documento assinado (o absenteísmo do SIG é opcional).'
-        : 'Coordenador: registre se a medida foi aplicada, a data e anexe o documento assinado. O sistema lê o documento e conclui a notificação.';
+        : App.ehAdmUT() ? 'Adm UT: depois da decisão do coordenador, emita o aviso em PDF (na suspensão, informe início e retorno), envie à supervisão e anexe o documento assinado.'
+        : 'Coordenador: registre a decisão (aplicar ou não) com a justificativa. O Adm UT emite o aviso, envia à supervisão e anexa o documento assinado.';
 
     $('conteudo').innerHTML = `
       ${podeTratar() && !App.ehAdmin() && abertas.length ? `<div class="alerta-base alerta-forte" role="alert"><b>Você tem ${abertas.length} notificação(ões) de medida disciplinar para tratar${atr.length ? `, ${atr.length} com prazo vencido` : ''}.</b> Você recebe um lembrete diário por e-mail até concluir.</div>` : ''}
@@ -135,7 +135,7 @@
         ${App.podeCarteira() && App.listaCarteiras().length ? `<label>Carteira<select id="mCart"><option value="">Todas</option>${coords.map((c) => `<option value="${U.esc(c.email)}">${U.esc(c.nome)}</option>`).join('')}</select></label>` : ''}
         <div class="ms-rotulo"><span>UTs</span><div id="mUT" class="claro"></div></div>
         <label>Competência<select id="mComp"><option value="">Todas</option>${comps.map((c) => `<option value="${c}">${U.rotuloCompLongo(c)}</option>`).join('')}</select></label>
-        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="juridico">Pendências jurídicas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="Coberta por atestado">Cobertas por atestado</option><option value="Falta abonada">Faltas abonadas</option><option value="todas">Todas</option></select></label>` : ''}
+        ${est.aba === 'notificacoes' ? `<label>Situação<select id="mSit"><option value="abertas">Em aberto</option><option value="atrasadas">Atrasadas</option><option value="juridico">Pendências jurídicas</option><option value="Aberta">Aguardando o coordenador</option><option value="Aguardando emissão">Aguardando emissão (Adm UT)</option><option value="Aguardando documento">Aguardando documento</option><option value="Documento divergente">Documento divergente</option><option value="Concluída">Concluídas</option><option value="Não aplicada">Não aplicadas</option><option value="Coberta por atestado">Cobertas por atestado</option><option value="Falta abonada">Faltas abonadas</option><option value="todas">Todas</option></select></label>` : ''}
         <label class="cresce">Buscar colaborador<input id="mBusca" placeholder="Nome ou RE" value="${U.esc(est.busca)}"></label>
       </section>
       <section class="kpis kpis-5">
@@ -175,7 +175,8 @@
     const regsDe = (id) => dados.r.filter((r) => r.notificacao_id === id).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em)));
     const acoes = (n) => {
       const b = [];
-      if (podeTratar() && n.status === 'Aberta') b.push(`<button class="btn btn-primario btn-mini" type="button" data-registrar="${n.id}">Registrar medida</button>`);
+      if (podeTratar() && n.status === 'Aberta' && (App.ehAdmin() || !App.ehAdmUT())) b.push(`<button class="btn btn-primario btn-mini" type="button" data-registrar="${n.id}">Registrar decisão</button>`);
+      if (podeTratar() && n.status === 'Aguardando emissão') b.push(`<button class="btn btn-primario btn-mini" type="button" data-emitir="${n.id}">Emitir aviso</button>`);
       if (podeTratar() && ['Aguardando documento', 'Documento divergente'].includes(n.status)) b.push(`<button class="btn btn-primario btn-mini" type="button" data-anexar="${n.id}">Anexar documento</button>`);
       if (podeTratar() && n.juridico_status === 'Chamado pendente') b.push(`<button class="btn btn-primario btn-mini" type="button" data-chamado="${n.id}">Registrar chamado</button>`);
       if (podeTratar() && n.juridico_status === 'Aguardando parecer') b.push(`<button class="btn btn-primario btn-mini" type="button" data-parecer="${n.id}">Registrar parecer</button>`);
@@ -193,6 +194,9 @@
         ${n.datas_abonadas && n.datas_abonadas.length ? `<div class="msg msg-info" style="margin:8px 0">${n.status === 'Falta abonada' ? '<b>Não entra em medida disciplinar.</b> ' : ''}Falta abonada no ponto em ${n.datas_abonadas.map((d) => U.dataBR(String(d).slice(0, 10))).join(', ')}. ${n.status === 'Falta abonada' ? 'A notificação foi encerrada automaticamente.' : 'Esses dias saíram da notificação; os demais continuam em aberto.'}</div>` : ''}
         <p><b>Responsáveis notificados (coordenador e Adm UT):</b> ${n.responsaveis && n.responsaveis.length ? n.responsaveis.map((e) => U.esc(nomeU(e))).join(', ') : '<span style="color:#c62828">nenhum coordenador vinculado a esta UT. Vincule em Usuários e UTs.</span>'}</p>
         ${n.aplicada === true ? `<p><b>Medida${n.status === 'Encaminhada ao Jurídico' ? ' proposta' : ' aplicada'}:</b> ${U.esc(medidaOc(n))}${n.medida_letra && n.medida_letra.length === 1 ? ` (${n.medida_letra})` : ''}${n.data_aplicacao ? ' em ' + U.dataBR(n.data_aplicacao) : ''}${n.medida_mais_severa ? ' · <b>mais severa que a matriz</b>: ' + U.esc(n.justificativa_severa || '') : ''}</p>` : ''}
+        ${n.justificativa_emissao ? `<p><b>Decisão do coordenador${n.decidido_por ? ' (' + U.esc(nomeU(n.decidido_por)) + (n.decidido_em ? ', ' + U.dataBR(String(n.decidido_em).slice(0, 10)) : '') + ')' : ''}:</b> ${U.esc(n.justificativa_emissao)}</p>` : ''}
+        ${n.status === 'Aguardando emissão' ? `<div class="msg msg-info" style="margin:8px 0">${['C', 'D'].includes(n.medida_letra) ? 'Aguardando o <b>Adm UT</b> informar o início e o retorno da suspensão para gerar o aviso.' : 'Aviso pronto para o <b>Adm UT</b> baixar e enviar à supervisão.'}</div>` : ''}
+        ${n.documento_emitido ? `<p><b>Aviso emitido:</b> <a href="#" data-doc="${U.esc(n.documento_emitido)}">baixar PDF</a>${n.emitido_em ? ' · ' + U.dataBR(String(n.emitido_em).slice(0, 10)) : ''}${n.emitido_por ? ' · ' + U.esc(nomeU(n.emitido_por)) : ''}${n.suspensao_inicio ? ` · suspensão a partir de ${U.dataBR(String(n.suspensao_inicio).slice(0, 10))}, retorno em ${U.dataBR(String(n.suspensao_retorno).slice(0, 10))}` : ''}${n.enviado_supervisao_em ? ` · enviado à supervisão em ${U.dataBR(String(n.enviado_supervisao_em).slice(0, 10))}` : ''}</p>` : ''}
         ${n.absenteismo != null ? `<p><b>Absenteísmo acumulado (SIG):</b> ${U.n1(n.absenteismo)}%</p>` : ''}
         ${n.juridico_status ? `<p><b>Jurídico:</b> ${U.esc(n.juridico_status)}${n.chamado_numero ? ' · chamado ' + U.esc(n.chamado_numero) : ''}${n.jc_obs ? ' · ' + U.esc(n.jc_obs) : ''}</p>` : ''}
         ${n.observacao ? `<p><b>Observação:</b> ${U.esc(n.observacao)}</p>` : ''}
@@ -220,6 +224,7 @@
     p.querySelectorAll('[data-det]').forEach((b) => b.onclick = () => { const id = +b.dataset.det; est.abertos.has(id) ? est.abertos.delete(id) : est.abertos.add(id); abaNotificacoes(lista); });
     p.querySelectorAll('[data-registrar]').forEach((b) => b.onclick = () => formRegistrar(achar(b.dataset.registrar)));
     p.querySelectorAll('[data-anexar]').forEach((b) => b.onclick = () => formAnexar(achar(b.dataset.anexar)));
+    p.querySelectorAll('[data-emitir]').forEach((b) => b.onclick = () => formEmitir(achar(b.dataset.emitir)));
     p.querySelectorAll('[data-chamado]').forEach((b) => b.onclick = () => formChamado(achar(b.dataset.chamado)));
     p.querySelectorAll('[data-parecer]').forEach((b) => b.onclick = () => formParecer(achar(b.dataset.parecer)));
     p.querySelectorAll('[data-conferir]').forEach((b) => b.onclick = () => formConferir(achar(b.dataset.conferir)));
@@ -267,12 +272,12 @@
 
   function formRegistrar(n) {
     const hist = historico(n);
-    const g = gaveta('Registrar medida disciplinar', `${cabecalho(n)}
+    const g = gaveta('Registrar decisão da medida', `${cabecalho(n)}
       <div class="med-hist"><b>Histórico na biblioteca:</b> ${hist.length ? hist.map((b) => `<span class="tag">${U.esc(medidaOc(b))} · ${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span>`).join('') : 'nenhuma medida registrada no sistema. Confira o histórico do colaborador antes de escolher a ocorrência.'}</div>
       <div class="campo"><label for="gAbs">Absenteísmo acumulado do colaborador (SIG) <span style="font-weight:400;color:#6b6b6b">· opcional</span></label><div style="display:flex;align-items:center;gap:6px;max-width:180px"><input type="text" inputmode="decimal" id="gAbs" maxlength="6" placeholder="Ex.: 12,5"><span>%</span></div>
         <span class="dica">Informativo, para apoiar a decisão: consulte o SIG antes de decidir. Um absenteísmo alto reforça a medida; um baixo pode indicar caso isolado. Recomendamos informar sempre, porque o valor fica no histórico do colaborador e ajuda a sustentar a decisão.</span></div>
-      <div class="campo"><label>A medida foi aplicada?</label>
-        <div class="radios" role="radiogroup"><label><input type="radio" name="gAp" value="sim" checked> Sim, foi aplicada</label><label><input type="radio" name="gAp" value="nao"> Não foi aplicada</label></div></div>
+      <div class="campo"><label>Decisão do coordenador</label>
+        <div class="radios" role="radiogroup"><label><input type="radio" name="gAp" value="sim" checked> Aplicar a medida</label><label><input type="radio" name="gAp" value="nao"> Não aplicar</label></div></div>
       <div id="gSim">
         <div class="campo"><label>Tipo de caso</label>
           <div class="radios" role="radiogroup"><label><input type="radio" name="gTipo" value="falta" checked> Faltas injustificadas (desídia)</label><label><input type="radio" name="gTipo" value="abandono"> Abandono de emprego (telegrama)</label></div></div>
@@ -286,12 +291,19 @@
           <div id="gSeveraC" class="hidden"><div class="grade-form">
             <div class="campo"><label for="gMedS">Medida mais severa *</label><select id="gMedS"></select></div>
             <div class="campo"><label for="gJustS">Justificativa *</label><input id="gJustS" placeholder="Por que a medida mais severa"></div></div></div>
+          <label class="chk" id="gTreC"><input type="checkbox" id="gTre"> Treinamento específico refeito (Obs. 3)</label>
         </div>
         <div id="gAband" class="hidden"><div class="campo"><label for="gTel">Telegrama enviado *</label><select id="gTel">${TELEGRAMAS.map((t) => `<option>${t}</option>`).join('')}</select>
           <span class="dica">Abandono: faltas por pelo menos 30 dias. O histórico de telegramas deve ser comunicado ao RH a cada envio.</span></div></div>
+        <div class="campo"><label for="gJustE">Justificativa da decisão de aplicar *</label><textarea id="gJustE" rows="3" placeholder="Por que a medida será aplicada: histórico do colaborador, orientações anteriores, impacto na operação"></textarea>
+          <span class="dica">Fica registrada nos detalhes da medida e na biblioteca do colaborador.</span></div>
+        <div id="gEmi">
+          <div class="campo"><label for="gMot">Motivo que vai no aviso *</label><textarea id="gMot" rows="3"></textarea>
+            <span class="dica">Texto do campo “motivo(s)” do aviso em PDF. Revise antes de salvar.</span></div>
+          <div class="campo"><label for="gCid">Local da prestação do serviço (cidade)</label><input id="gCid" value="Rio de Janeiro" maxlength="60"></div>
+          <div id="gEmiInfo"></div></div>
         <div id="gAplic"><div class="grade-form">
-          <div class="campo"><label for="gData">Data em que foi aplicada *</label><input type="date" id="gData" max="${hoje()}" value="${hoje()}"></div>
-          <div class="campo" id="gTreC"><label class="chk" style="margin-top:22px"><input type="checkbox" id="gTre"> Treinamento específico refeito (Obs. 3)</label></div></div>
+          <div class="campo"><label for="gData">Data em que foi aplicada *</label><input type="date" id="gData" max="${hoje()}" value="${hoje()}"></div></div>
           ${campoArquivo}
           <p class="dica">Sem o documento, a notificação fica como <b>“Aguardando documento”</b> e os lembretes diários continuam.</p></div>
         <div id="gJC" class="hidden"><div class="leitura nok" style="margin-top:0"><b>Justa causa: precisa de aprovação do Jurídico</b><p>Ao salvar, a notificação fica como <b>“Encaminhada ao Jurídico”</b> e você recebe o alerta para abrir o chamado. A dispensa só é registrada depois do parecer “JC aprovada”.</p></div></div>
@@ -319,11 +331,17 @@
       if (atual && [...q('#gMedS').options].some((o) => o.value === atual)) q('#gMedS').value = atual;
       q('#gSeveraC').classList.toggle('hidden', !q('#gSevera').checked);
       const esc = medidaEscolhida();
-      q('#gJC').classList.toggle('hidden', esc.letra !== 'E'); q('#gAplic').classList.toggle('hidden', esc.letra === 'E');
+      const emite = ['A', 'B', 'C', 'D'].includes(esc.letra);
+      q('#gJC').classList.toggle('hidden', esc.letra !== 'E'); q('#gAplic').classList.toggle('hidden', esc.letra === 'E' || emite);
+      q('#gEmi').classList.toggle('hidden', !emite);
+      q('#gEmiInfo').innerHTML = !emite ? '' : ['C', 'D'].includes(esc.letra)
+        ? `<div class="msg msg-info">Ao salvar, o <b>Adm UT</b> da UT recebe o aviso para informar a <b>data de início</b> e a <b>data de retorno</b> da suspensão (${esc.letra === 'C' ? '1 dia' : '3 dias'}). O sistema gera o aviso em PDF e ele envia à supervisão.</div>`
+        : '<div class="msg msg-info">Ao salvar, o sistema gera o <b>aviso de advertência em PDF</b> e avisa o <b>Adm UT</b> para enviar à supervisão. Depois, o documento assinado é anexado para concluir.</div>';
       q('#gTreC').style.display = ['A', 'B', 'C', 'D'].includes(esc.letra) ? '' : 'none';
       q('#gAviso').innerHTML = ['C', 'D', 'T2'].includes(esc.letra)
         ? `<div class="aviso-jur"><b>${esc.letra === 'T2' ? '2º telegrama' : esc.letra === 'C' ? '1ª suspensão' : '2ª suspensão'}:</b> depois do documento confirmado, você recebe um alerta por e-mail para abrir chamado no Jurídico e avaliar a justa causa.</div>` : '';
     };
+    q('#gMot').value = AvisoPDF.motivoPadrao(n);
     g.raiz.querySelectorAll('input[name=gAp], input[name=gTipo]').forEach((r) => r.onchange = alt);
     ['#gOc', '#gSevera', '#gMedS', '#gTel'].forEach((s2) => q(s2).onchange = alt); alt();
     q('[data-ok]').onclick = async (e) => {
@@ -336,12 +354,22 @@
         if (sim) {
           const esc = medidaEscolhida();
           if (esc.severa && q('#gJustS').value.trim().length < 10) throw new Error('Justifique a medida mais severa que a matriz (Obs. 1).');
-          const arq = esc.letra === 'E' ? null : q('#gArq').files[0];
+          const justE = q('#gJustE').value.trim();
+          if (justE.length < 20) throw new Error('Justifique a decisão de aplicar a medida (pelo menos 20 caracteres).');
+          const emite = ['A', 'B', 'C', 'D'].includes(esc.letra);
+          if (emite && q('#gMot').value.trim().length < 20) throw new Error('Escreva o motivo que vai no aviso (pelo menos 20 caracteres).');
+          const arq = esc.letra === 'E' || emite ? null : q('#gArq').files[0];
           if (arq) validarArquivo(arq);
-          const data = esc.letra === 'E' ? null : q('#gData').value;
-          const st = await DB.registrarMedidaMatriz(n.id, true, data, esc.oc, esc.medida, absV, q('#gObs').value, esc.severa ? q('#gJustS').value : null, ['A', 'B', 'C', 'D'].includes(esc.letra) ? q('#gTre').checked : null);
-          Object.assign(n, { aplicada: true, ocorrencia: esc.oc, medida_aplicada: esc.medida, medida_letra: esc.letra, dias_suspensao: esc.letra === 'C' ? 1 : esc.letra === 'D' ? 3 : null, data_aplicacao: data, status: st });
-          if (st === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
+          const data = esc.letra === 'E' || emite ? null : q('#gData').value;
+          const st = await DB.registrarMedidaMatriz(n.id, true, data, esc.oc, esc.medida, absV, q('#gObs').value, esc.severa ? q('#gJustS').value : null, emite ? q('#gTre').checked : null,
+            justE, emite ? q('#gMot').value.trim() : null, emite ? q('#gCid').value.trim() : null);
+          Object.assign(n, { aplicada: true, ocorrencia: esc.oc, medida_aplicada: esc.medida, medida_letra: esc.letra, dias_suspensao: esc.letra === 'C' ? 1 : esc.letra === 'D' ? 3 : null, data_aplicacao: data, status: st,
+            justificativa_emissao: justE, motivo_documento: emite ? q('#gMot').value.trim() : null, cidade_emissao: emite ? q('#gCid').value.trim() || 'Rio de Janeiro' : null });
+          if (st === 'Aguardando emissão' && ['A', 'B'].includes(esc.letra)) {
+            try { const r = await gerarEmitir(n, {}); U.toast('Decisão registrada e aviso gerado. O Adm UT foi avisado para enviar à supervisão.'); baixarBlob(r.blob, r.nome); }
+            catch (e2) { console.error(e2); U.toast('Decisão registrada, mas o PDF não foi gerado agora: ' + e2.message + ' O Adm UT pode gerar em “Emitir aviso”.', true); }
+          } else if (st === 'Aguardando emissão') U.toast('Decisão registrada. O Adm UT foi avisado para informar as datas da suspensão e emitir o aviso.');
+          else if (st === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
           else if (arq) { await processar(n, arq, g); return; }
           else U.toast('Medida registrada. Anexe o documento assinado para concluir.');
         } else {
@@ -394,11 +422,14 @@
         <div class="campo"><label for="oMedS">Medida mais severa *</label><select id="oMedS"></select></div>
         <div class="campo"><label for="oJustS">Justificativa *</label><input id="oJustS" placeholder="Por que a medida mais severa"></div></div></div>
       <div class="campo"><label for="oDesc">Descrição do fato *</label><textarea id="oDesc" rows="3" placeholder="O que aconteceu, onde, quem presenciou e quais evidências existem (relato, foto, B.O., registro do sistema)"></textarea></div>
-      <div id="oAplic"><div class="grade-form">
-        <div class="campo"><label for="oDataAp">Data em que foi aplicada *</label><input type="date" id="oDataAp" max="${hoje()}" value="${hoje()}"></div>
-        <div class="campo" id="oTreC"><label class="chk" style="margin-top:22px"><input type="checkbox" id="oTre"> Treinamento específico refeito (Obs. 3)</label></div></div>
-        ${campoArquivo.replace('id="gArq"', 'id="oArq"')}
-        <p class="dica">Sem o documento, a medida fica como <b>“Aguardando documento”</b> e os lembretes diários continuam.</p></div>
+      <div class="campo"><label for="oJustE">Justificativa da decisão de aplicar *</label><textarea id="oJustE" rows="2" placeholder="Por que a medida será aplicada: gravidade, histórico, orientações anteriores"></textarea>
+        <span class="dica">Fica registrada nos detalhes da medida e na biblioteca do colaborador.</span></div>
+      <div id="oAplic">
+        <label class="chk" id="oTreC"><input type="checkbox" id="oTre"> Treinamento específico refeito (Obs. 3)</label>
+        <div class="campo"><label for="oMot">Motivo que vai no aviso *</label><textarea id="oMot" rows="3"></textarea>
+          <span class="dica">Montado a partir da conduta e da descrição do fato. Revise antes de registrar.</span></div>
+        <div class="campo"><label for="oCid">Local da prestação do serviço (cidade)</label><input id="oCid" value="Rio de Janeiro" maxlength="60"></div>
+        <div id="oEmiInfo"></div></div>
       <div id="oJC" class="hidden"><div class="leitura nok" style="margin-top:0"><b>Justa causa: precisa de aprovação do Jurídico</b><p>Ao salvar, a medida fica como <b>“Encaminhada ao Jurídico”</b> e você recebe o alerta para abrir o chamado. A dispensa só é registrada depois do parecer “JC aprovada”. Os desligamentos por justa causa devem ter evidências comprobatórias.</p></div></div>
       <div id="oObsG"></div>
       <div id="gRes"></div>`, 'Registrar medida');
@@ -438,9 +469,15 @@
       const letra = e ? e.letra : '';
       q('#oJC').classList.toggle('hidden', letra !== 'E'); q('#oAplic').classList.toggle('hidden', letra === 'E');
       q('#oTreC').style.display = ['A', 'B', 'C', 'D'].includes(letra) ? '' : 'none';
+      if (!q('#oMot').dataset.editado) q('#oMot').value = cd ? AvisoPDF.motivoPadrao({ tipo: 'outros', motivo_conduta: cd.conduta, motivo_fundamentacao: cd.fund, data_fato: q('#oData').value, descricao_fato: q('#oDesc').value.trim() }) : '';
+      q('#oEmiInfo').innerHTML = !letra || letra === 'E' ? '' : ['C', 'D'].includes(letra)
+        ? '<div class="msg msg-info">Ao registrar, o <b>Adm UT</b> recebe o aviso para informar o início e o retorno da suspensão e gerar o aviso em PDF.</div>'
+        : '<div class="msg msg-info">Ao registrar, o sistema gera o <b>aviso de advertência em PDF</b> e avisa o <b>Adm UT</b> para enviar à supervisão.</div>';
       q('#oObsG').innerHTML = (cd && cd.obs ? `<div class="aviso-jur"><b>Atenção:</b> ${U.esc(cd.obs)}</div>` : '')
         + (['C', 'D'].includes(letra) ? `<div class="aviso-jur"><b>${letra === 'C' ? 'Suspensão de 1 dia' : 'Suspensão de 3 dias'}:</b> depois do documento confirmado, você recebe um alerta por e-mail para abrir chamado no Jurídico, como nas faltas.</div>` : '');
     };
+    q('#oMot').oninput = () => { q('#oMot').dataset.editado = '1'; };
+    q('#oDesc').oninput = () => alt(false); q('#oData').onchange = () => alt(false);
     q('#oColab').oninput = () => alt(true);
     q('#oFund').onchange = () => alt('fund');
     q('#oCond').onchange = () => alt(true);
@@ -454,18 +491,82 @@
         if (!q('#oData').value) throw new Error('Informe a data do fato.');
         if (q('#oDesc').value.trim().length < 20) throw new Error('Descreva o fato com pelo menos 20 caracteres (o que, onde, evidências).');
         if (e.severa && q('#oJustS').value.trim().length < 10) throw new Error('Justifique a medida mais severa que a matriz (Obs. 1).');
-        const arq = e.letra === 'E' ? null : q('#oArq').files[0];
-        if (arq) validarArquivo(arq);
+        if (q('#oJustE').value.trim().length < 20) throw new Error('Justifique a decisão de aplicar a medida (pelo menos 20 caracteres).');
+        if (e.letra !== 'E' && q('#oMot').value.trim().length < 20) throw new Error('Escreva o motivo que vai no aviso (pelo menos 20 caracteres).');
         const r = await DB.registrarMedidaOutros({
           id_contratado: +c.re, nome: c.nome, id_folha: c.id_folha, folha: c.folha, competencia: compDe(q('#oData').value),
           base: e.cd.base, fundamentacao: e.cd.fund, conduta: e.cd.conduta, data_fato: q('#oData').value, descricao: q('#oDesc').value.trim(),
           ocorrencia: e.oc, medida: e.medida, letra: e.letra, justificativa_severa: e.severa ? q('#oJustS').value.trim() : null,
-          data_aplicacao: e.letra === 'E' ? null : q('#oDataAp').value, treinamento: ['A', 'B', 'C', 'D'].includes(e.letra) ? q('#oTre').checked : null });
+          treinamento: ['A', 'B', 'C', 'D'].includes(e.letra) ? q('#oTre').checked : null,
+          justificativa_emissao: q('#oJustE').value.trim(), motivo_documento: e.letra === 'E' ? null : q('#oMot').value.trim(), cidade: q('#oCid').value.trim() });
         if (r.status === 'Encaminhada ao Jurídico') U.toast('Encaminhada ao Jurídico. Abra o chamado e registre o número no sistema.');
-        else if (arq) { await carregar(); const n = dados.n.find((x) => x.id === r.id); if (n) { await processar(n, arq, g); return; } }
-        else U.toast('Medida registrada. Anexe o documento assinado para concluir.');
+        else if (r.status === 'Aguardando emissão' && ['A', 'B'].includes(e.letra)) {
+          await carregar(); const n = dados.n.find((x) => x.id === r.id);
+          try { if (!n) throw new Error('notificação não encontrada.'); const rr = await gerarEmitir(n, {}); baixarBlob(rr.blob, rr.nome); U.toast('Medida registrada e aviso gerado. O Adm UT foi avisado para enviar à supervisão.'); }
+          catch (e2) { console.error(e2); U.toast('Medida registrada, mas o PDF não foi gerado agora: ' + e2.message + ' O Adm UT pode gerar em “Emitir aviso”.', true); }
+        } else U.toast('Medida registrada. O Adm UT foi avisado para informar as datas da suspensão e emitir o aviso.');
         g.fechar(); await desenhar(true); atualizarBadge();
       } catch (err) { U.msg(q('#gMsg'), 'erro', err.message); btn.disabled = false; }
+    };
+  }
+
+  // ------------------------------------------------------------ emissão do aviso (PDF)
+  const somaDias = (iso, d) => { const [a, m, dd] = iso.split('-').map(Number); const x = new Date(a, m - 1, dd + d); return `${x.getFullYear()}-${U.pad(x.getMonth() + 1)}-${U.pad(x.getDate())}`; };
+  function baixarBlob(blob, nome) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  // Gera o PDF com os dados do colaborador, guarda no armazenamento e registra a emissão
+  async function gerarEmitir(n, x) {
+    const dd = await DB.medidaDadosDocumento(n.id);
+    const d = { letra: n.medida_letra, nome: dd.nome || n.nome, re: dd.re, ut: dd.ut, cargo: dd.funcao || '', coligada_nome: dd.coligada_nome,
+      motivo: n.motivo_documento || AvisoPDF.motivoPadrao(n), cidade: x.cidade || n.cidade_emissao || 'Rio de Janeiro', data: hoje(),
+      inicio: x.inicio || null, retorno: x.retorno || null, dias: n.dias_suspensao };
+    const blob = await AvisoPDF.gerar(d);
+    const nome = AvisoPDF.nomeArquivo(d);
+    const arq = new File([blob], nome, { type: 'application/pdf' });
+    const caminho = await DB.enviarArquivoMedida(n, arq);
+    await DB.emitirMedida(n.id, caminho, d.data, d.cidade, d.inicio, d.retorno);
+    Object.assign(n, { documento_emitido: caminho, emitido_em: new Date().toISOString(), data_aplicacao: d.data, cidade_emissao: d.cidade, suspensao_inicio: d.inicio, suspensao_retorno: d.retorno });
+    return { blob, nome, caminho };
+  }
+
+  function formEmitir(n) {
+    const susp = ['C', 'D'].includes(n.medida_letra);
+    const g = gaveta('Emitir aviso da medida', `${cabecalho(n)}
+      <div class="med-inf"><b>${U.esc(medidaOc(n))}</b>${n.decidido_por ? ` · decidida por ${U.esc(nomeU(n.decidido_por))}` : ''}${n.justificativa_emissao ? `<br><small>Justificativa: ${U.esc(n.justificativa_emissao)}</small>` : ''}</div>
+      <div class="campo"><label>Motivo no aviso</label><div class="med-hist" style="margin:0">${U.esc(n.motivo_documento || AvisoPDF.motivoPadrao(n))}</div></div>
+      ${susp ? `<div class="grade-form">
+        <div class="campo"><label for="eIni">Início da suspensão *</label><input type="date" id="eIni" min="${hoje()}" value="${n.suspensao_inicio ? String(n.suspensao_inicio).slice(0, 10) : somaDias(hoje(), 1)}"></div>
+        <div class="campo"><label for="eRet">Data de retorno *</label><input type="date" id="eRet" value="${n.suspensao_retorno ? String(n.suspensao_retorno).slice(0, 10) : somaDias(hoje(), 1 + n.dias_suspensao)}"></div></div>
+        <p class="dica" style="margin-top:0">Suspensão de <b>${n.dias_suspensao} dia${n.dias_suspensao > 1 ? 's' : ''}</b>, conforme a medida decidida. O retorno é o dia em que o colaborador volta ao serviço (se cair em folga, use o próximo dia de trabalho).</p>` : ''}
+      <div class="campo"><label for="eCid">Local da prestação do serviço (cidade)</label><input id="eCid" maxlength="60" value="${U.esc(n.cidade_emissao || 'Rio de Janeiro')}"></div>
+      <div id="ePdf" style="margin:6px 0 10px">${n.documento_emitido ? `<div class="leitura ok" style="margin:0"><b>Aviso gerado</b><p><a href="#" data-doc="${U.esc(n.documento_emitido)}">Baixar o aviso em PDF</a>${susp ? ' · se precisar corrigir as datas, gere de novo.' : ''}</p></div>` : ''}</div>
+      <button class="btn btn-linha" type="button" id="eGerar">${n.documento_emitido ? 'Gerar o aviso de novo' : 'Gerar aviso em PDF'}</button>
+      <p class="dica">Envie o aviso à <b>supervisão</b> para colher a assinatura do colaborador (e das testemunhas, se ele se recusar) e confirme o envio. Depois anexe o documento assinado para concluir.</p>`, 'Confirmar envio à supervisão');
+    const { q } = g;
+    const ligarDocs = () => g.raiz.querySelectorAll('[data-doc]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrirDoc(a.dataset.doc); });
+    ligarDocs();
+    if (susp) q('#eIni').onchange = () => { if (q('#eIni').value) q('#eRet').value = somaDias(q('#eIni').value, n.dias_suspensao); };
+    const ok = q('[data-ok]'); ok.disabled = !n.documento_emitido;
+    q('#eGerar').onclick = async (e) => {
+      const b = e.target; b.disabled = true; b.textContent = 'Gerando…';
+      try {
+        let x = { cidade: q('#eCid').value.trim() };
+        if (susp) {
+          x.inicio = q('#eIni').value; x.retorno = q('#eRet').value;
+          if (!x.inicio || !x.retorno) throw new Error('Informe a data de início e a data de retorno da suspensão.');
+          if (x.inicio < hoje()) throw new Error('A suspensão não pode começar antes de hoje (data de emissão do aviso).');
+          if (x.retorno < somaDias(x.inicio, n.dias_suspensao)) throw new Error(`O retorno deve ser pelo menos ${n.dias_suspensao} dia(s) depois do início.`);
+        }
+        const r = await gerarEmitir(n, x);
+        baixarBlob(r.blob, r.nome);
+        q('#ePdf').innerHTML = `<div class="leitura ok" style="margin:0"><b>Aviso gerado e baixado</b><p><a href="#" data-doc="${U.esc(r.caminho)}">Abrir o aviso em PDF</a> · ${U.esc(r.nome)}</p></div>`;
+        ligarDocs(); ok.disabled = false; b.textContent = 'Gerar o aviso de novo';
+      } catch (err) { U.msg(q('#gMsg'), 'erro', err.message); b.textContent = n.documento_emitido ? 'Gerar o aviso de novo' : 'Gerar aviso em PDF'; }
+      b.disabled = false;
+    };
+    ok.onclick = async (e) => {
+      e.target.disabled = true;
+      try { await DB.confirmarEnvioSupervisao(n.id); U.toast('Envio confirmado. Agora anexe o documento assinado para concluir.'); g.fechar(); await desenhar(true); atualizarBadge(); }
+      catch (err) { U.msg(q('#gMsg'), 'erro', err.message); e.target.disabled = false; }
     };
   }
 
@@ -565,13 +666,13 @@
       ${cols.length ? `<div class="biblioteca">${cols.map((g) => `<article class="bib">
         <header><div><b>${U.esc(g[0].nome || '')}</b><small>RE ${g[0].id_contratado} · ${U.esc(g[0].folha || App.nomeUT(g[0].id_folha))}</small></div>
           <div class="bib-num"><span><b>${g.length}</b> medida(s)</span><span><b>${ano(g)}</b> nos últimos 12 meses</span></div></header>
-        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaOc(b))}</b>${b.medida_letra && b.medida_letra.length === 1 ? ` <span class="tag">${b.medida_letra}</span>` : ''}<small>${b.motivo_conduta ? `${U.esc(b.motivo_fundamentacao || '')}: ${U.esc(b.motivo_conduta)} · ` : `Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s)`}${b.absenteismo != null ? ` · absenteísmo ${U.n1(b.absenteismo)}%` : ''} · ${U.esc(b.origem)}${b.juridico_status ? ` · Jurídico: ${U.esc(b.juridico_status)}${b.chamado_numero ? ' (' + U.esc(b.chamado_numero) + ')' : ''}` : ''}</small></span>
+        <ol>${g.map((b) => `<li><span class="quando">${U.dataBR(String(b.data_aplicacao).slice(0, 10))}</span><span class="o-que"><b>${U.esc(medidaOc(b))}</b>${b.medida_letra && b.medida_letra.length === 1 ? ` <span class="tag">${b.medida_letra}</span>` : ''}<small>${b.motivo_conduta ? `${U.esc(b.motivo_fundamentacao || '')}: ${U.esc(b.motivo_conduta)} · ` : `Competência ${U.rotuloComp(String(b.competencia).slice(0, 10))} · ${b.qtd_faltas || '-'} falta(s)`}${b.absenteismo != null ? ` · absenteísmo ${U.n1(b.absenteismo)}%` : ''} · ${U.esc(b.origem)}${b.juridico_status ? ` · Jurídico: ${U.esc(b.juridico_status)}${b.chamado_numero ? ' (' + U.esc(b.chamado_numero) + ')' : ''}` : ''}</small>${b.justificativa_emissao ? `<small class="bib-just"><b>Decisão${b.decidido_por ? ' de ' + U.esc(nomeU(b.decidido_por)) : ''}:</b> ${U.esc(b.justificativa_emissao)}</small>` : ''}${b.suspensao_inicio ? `<small>Suspensão a partir de ${U.dataBR(String(b.suspensao_inicio).slice(0, 10))}, retorno em ${U.dataBR(String(b.suspensao_retorno).slice(0, 10))}</small>` : ''}</span>
           ${b.caminho ? `<a href="#" data-doc="${U.esc(b.caminho)}" class="btn btn-linha btn-mini">Documento</a>` : ''}</li>`).join('')}</ol></article>`).join('')}</div>`
         : '<div class="vazio">Nenhum registro na biblioteca ainda. Os registros entram aqui quando o documento da medida é lido e confirmado.</div>'}
     </section>`;
     $('painelMed').querySelectorAll('[data-doc]').forEach((a) => a.onclick = (e) => { e.preventDefault(); abrirDoc(a.dataset.doc); });
-    $('bCsv').onclick = () => U.baixarCSV('biblioteca-medidas.csv', [['Colaborador', 'RE', 'UT', 'Data de aplicação', 'Ocorrência', 'Medida', 'Letra', 'Dias', 'Absenteísmo (%)', 'Competência', 'Faltas', 'Origem', 'Jurídico', 'Chamado'],
-      ...lista.map((b) => [b.nome, b.id_contratado, b.folha, U.dataBR(String(b.data_aplicacao).slice(0, 10)), b.ocorrencia ? b.ocorrencia + 'ª' : '', b.medida, b.medida_letra || '', b.dias_suspensao || '', b.absenteismo != null ? String(b.absenteismo).replace('.', ',') : '', U.rotuloComp(String(b.competencia).slice(0, 10)), b.qtd_faltas, b.origem, b.juridico_status || '', b.chamado_numero || ''])]);
+    $('bCsv').onclick = () => U.baixarCSV('biblioteca-medidas.csv', [['Colaborador', 'RE', 'UT', 'Data de aplicação', 'Ocorrência', 'Medida', 'Letra', 'Dias', 'Absenteísmo (%)', 'Competência', 'Faltas', 'Origem', 'Jurídico', 'Chamado', 'Justificativa da decisão'],
+      ...lista.map((b) => [b.nome, b.id_contratado, b.folha, U.dataBR(String(b.data_aplicacao).slice(0, 10)), b.ocorrencia ? b.ocorrencia + 'ª' : '', b.medida, b.medida_letra || '', b.dias_suspensao || '', b.absenteismo != null ? String(b.absenteismo).replace('.', ',') : '', U.rotuloComp(String(b.competencia).slice(0, 10)), b.qtd_faltas, b.origem, b.juridico_status || '', b.chamado_numero || '', b.justificativa_emissao || ''])]);
   }
 
   // ------------------------------------------------------------ acompanhamento

@@ -1,6 +1,6 @@
 // Roda na página http://fluig.manserv.com.br/portal/p/1/relacao-colaboradores (usuário já logado).
 // Consulta a relação de cada UT, baixa o Excel único (igual à aba "Relação de Colaboradores")
-// e prepara o botão que baixa o .csv enxuto do sistema (só RE, nome, UT, situação, admissão e demissão).
+// e prepara o botão que baixa o .csv enxuto do sistema (só RE, nome, cargo, UT, situação, admissão e demissão).
 window.__relRes = null;
 (async () => {
 const UTS = "00.0177.098,00.0177.132,00.0177.214,00.0177.225,07.0269.040,07.0269.041,07.0269.185,07.0269.186,07.0291.011,07.0430.001,07.0430.003,07.0430.004,07.0430.005,07.0490.001,07.0494.001,07.0494.002,07.0538.003,07.0596.000,07.0599.001,07.0599.002,07.0599.003,07.0647.002,07.0647.003,07.0647.005,07.0647.007,07.0664.005,07.0664.006,07.0669.000,07.0669.001,07.0669.003,07.0689.000,07.0689.001,07.0716.000,07.0716.002,07.0716.003,07.0737.000,07.0764.000,07.0776.002,07.0776.005,07.0776.007,07.0790.003,07.0790.004,07.0790.005,07.0790.006,07.0793.000,07.0793.001,07.0804.004,07.0813.000,07.0814.000,07.0814.001,07.0827.000,07.0831.000,07.0850.000,07.0850.001,07.0854.000,07.0854.001,07.0860.000,07.0874.003,07.0874.004,07.0874.005,07.0874.006,07.0874.007,07.0883.000,07.0883.001,07.0883.002,07.0883.003,07.0889.000,07.0889.001".split(',');
@@ -30,11 +30,11 @@ kendo.saveAs({ dataURI: wb.toDataURL(), fileName: 'Relacao de Colaboradores ' + 
 
 // 2) CSV enxuto do sistema: ativos + demitidos (ativos têm prioridade)
 const esc = (s) => String(s == null ? '' : s).replace(/[;\r\n"]/g, ' ').trim();
-const vistos = new Set(), csv = ['id_contratado;coligada;re;nome;cod_secao;situacao;admissao;demissao;ut_consultada'];
+const vistos = new Set(), csv = ['id_contratado;coligada;re;nome;cod_secao;situacao;admissao;demissao;ut_consultada;funcao'];
 const add = (cc, v, sit) => {
   const re = String(v.RE || '').replace(/\D/g, '').padStart(6, '0'), id = String(v.CODCOLIGADA) + re;
   if (!v.NOMEFUNC || vistos.has(id)) return; vistos.add(id);
-  csv.push([id, v.CODCOLIGADA, re, esc(v.NOMEFUNC), esc(v.CODSECAO), esc(sit || v.NOMESITUACAO), esc(v.DATAADMISSAO).slice(0, 10), esc(v.DATADEMISSAO).slice(0, 10), cc].join(';'));
+  csv.push([id, v.CODCOLIGADA, re, esc(v.NOMEFUNC), esc(v.CODSECAO), esc(sit || v.NOMESITUACAO), esc(v.DATAADMISSAO).slice(0, 10), esc(v.DATADEMISSAO).slice(0, 10), cc, esc(v.NOMEFUNCAO)].join(';'));
 };
 for (const [cc, vs] of Object.entries(rel)) vs.forEach((v) => add(cc, v));
 for (const [cc, vs] of Object.entries(dem)) vs.forEach((v) => add(cc, v, v.NOMESITUACAO || 'Demitido'));

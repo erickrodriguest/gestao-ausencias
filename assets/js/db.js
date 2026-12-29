@@ -146,10 +146,16 @@
       async urlDocumento(caminho) { const { data, error } = await sb.storage.from('medidas').createSignedUrl(caminho, 600); if (error) throw error; return data.signedUrl; },
       async confirmarMedidaManual(id, doc, motivo) { return ok(await sb.rpc('confirmar_medida_manual', { p_id: id, p_doc: doc, p_motivo: motivo })); },
       async comentarMedida(id, texto) { return ok(await sb.rpc('comentar_medida', { p_id: id, p_texto: texto })); },
-      async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento) {
+      async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento, justEmissao, motivoDoc, cidade) {
         return ok(await sb.rpc('registrar_medida_matriz', { p_id: id, p_aplicada: aplicada, p_data: data || null, p_ocorrencia: ocorrencia || null, p_medida: medida || null,
-          p_absenteismo: absenteismo, p_obs: obs || null, p_justificativa_severa: justSevera || null, p_treinamento: treinamento == null ? null : !!treinamento }));
+          p_absenteismo: absenteismo, p_obs: obs || null, p_justificativa_severa: justSevera || null, p_treinamento: treinamento == null ? null : !!treinamento,
+          p_justificativa_emissao: justEmissao || null, p_motivo_documento: motivoDoc || null, p_cidade: cidade || null }));
       },
+      async medidaDadosDocumento(id) { return ok(await sb.rpc('medida_dados_documento', { p_id: id })); },
+      async emitirMedida(id, caminho, dataEmissao, cidade, inicio, retorno) {
+        return ok(await sb.rpc('emitir_medida', { p_id: id, p_caminho: caminho, p_data_emissao: dataEmissao, p_cidade: cidade || null, p_inicio: inicio || null, p_retorno: retorno || null }));
+      },
+      async confirmarEnvioSupervisao(id) { return ok(await sb.rpc('confirmar_envio_supervisao', { p_id: id })); },
       async registrarChamadoJuridico(id, numero) { return ok(await sb.rpc('registrar_chamado_juridico', { p_id: id, p_numero: numero })); },
       async registrarDecisaoJC(id, aprovada, data, obs) { return ok(await sb.rpc('registrar_decisao_jc', { p_id: id, p_aprovada: aprovada, p_data: data || null, p_obs: obs || null })); },
       async avisarMedidas() { return { enviados: ok(await sb.rpc('enfileirar_avisos_novas')) }; },
@@ -284,7 +290,7 @@
       if (!pz) throw new Error('Informe o prazo da atividade.');
     };
     // medidas disciplinares (demo)
-    const MED_ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente'];
+    const MED_ABERTOS = ['Aberta', 'Aguardando documento', 'Documento divergente'];  // 'Aguardando emissão' não recebe faltas novas
     const maiorSeq = (ds) => { let m = 0, q = 0, ant = null; for (const d of [...ds].sort()) { q = ant && (new Date(d) - new Date(ant)) / 864e5 <= 3 ? q + 1 : 1; m = Math.max(m, q); ant = d; } return m; };
     const medidaSugerida = (f, ant, seq) => {
       if (seq >= 10) return { medida: 'Convocação formal de retorno (indício de abandono)', fundamento: `${seq} faltas seguidas. Enviar convocação formal de retorno com comprovante de recebimento. Persistindo a ausência, avaliar com o RH a justa causa por abandono de emprego (CLT, art. 482, "i"; Súmula 32 do TST).` };
@@ -302,7 +308,8 @@
     const medBib = (n, d, origem) => {
       const s = carregar(); if (s.med.b.find((b) => b.notificacao_id === n.id)) return;
       s.med.b.push({ id: ++s.med.seq.b, id_contratado: n.id_contratado, nome: n.nome, id_folha: n.id_folha, folha: n.folha, notificacao_id: n.id, documento_id: d.id, medida: n.medida_aplicada, dias_suspensao: n.dias_suspensao, data_aplicacao: n.data_aplicacao, competencia: n.competencia, qtd_faltas: n.qtd_faltas, caminho: d.caminho, origem, registrado_por: eu().email, registrado_em: new Date().toISOString() });
-      const b = s.med.b[s.med.b.length - 1]; Object.assign(b, { ocorrencia: n.ocorrencia || null, medida_letra: n.medida_letra || null, absenteismo: n.absenteismo == null ? null : n.absenteismo, tipo: n.tipo || 'falta', motivo_fundamentacao: n.motivo_fundamentacao || null, motivo_conduta: n.motivo_conduta || null });
+      const b = s.med.b[s.med.b.length - 1]; Object.assign(b, { ocorrencia: n.ocorrencia || null, medida_letra: n.medida_letra || null, absenteismo: n.absenteismo == null ? null : n.absenteismo, tipo: n.tipo || 'falta', motivo_fundamentacao: n.motivo_fundamentacao || null, motivo_conduta: n.motivo_conduta || null,
+        justificativa_emissao: n.justificativa_emissao || null, decidido_por: n.decidido_por || null, suspensao_inicio: n.suspensao_inicio || null, suspensao_retorno: n.suspensao_retorno || null });
       n.status = 'Concluída'; n.concluido_em = new Date().toISOString();
       if (['C', 'D', 'T2'].includes(n.medida_letra) && !n.juridico_status) { n.juridico_status = 'Chamado pendente'; medReg(n, 'juridico', 'Marco para avaliação de justa causa: abrir chamado no Jurídico.'); }
     };
@@ -649,9 +656,12 @@
       async enviarConvites() { throw new Error('O envio de e-mails não funciona no modo demonstração.'); },
       async cobrancaDesde() { return carregar().cobrancaDesde || '2026-12-01'; },
       async definirCobrancaDesde(d) { exigeAdmin(); const s = carregar(); s.cobrancaDesde = String(d).slice(0, 7) + '-01'; salvar(); return s.cobrancaDesde; },
-      async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento) {
+      async registrarMedidaMatriz(id, aplicada, data, ocorrencia, medida, absenteismo, obs, justSevera, treinamento, justEmissao, motivoDoc, cidade) {
         const n = medTratar(id);
         if (n.status !== 'Aberta') throw new Error('Esta notificação já teve a decisão registrada.');
+        const novo = justEmissao != null || !data;
+        const me = eu();
+        if (novo && me && me.perfil === 'usuario' && me.adm_ut) throw new Error('A decisão de aplicar ou não a medida é do coordenador. O Adm UT emite o aviso depois da decisão.');
         if (absenteismo != null && (isNaN(absenteismo) || absenteismo < 0 || absenteismo > 100)) throw new Error('O absenteísmo acumulado deve ser um número entre 0 e 100%.');
         const absTxt = absenteismo == null ? 'não informado' : absenteismo + '%';
         const agora = new Date().toISOString();
@@ -670,8 +680,15 @@
           if (l < MAT[ocorrencia]) throw new Error(`A ${ocorrencia}ª ocorrência exige no mínimo a medida ${MAT[ocorrencia]} da matriz.`);
           if (l > MAT[ocorrencia]) { severa = true; if (String(justSevera || '').trim().length < 10) throw new Error('Medida mais severa que a matriz: justifique (Obs. 1 da matriz).'); }
         }
+        if (novo && String(justEmissao || '').trim().length < 20) throw new Error('Justifique a decisão de aplicar a medida (pelo menos 20 caracteres). A justificativa fica nos detalhes e na biblioteca.');
         Object.assign(n, { aplicada: true, ocorrencia, medida_letra: l, medida_aplicada: medida, dias_suspensao: l === 'C' ? 1 : l === 'D' ? 3 : null, absenteismo,
-          observacao: obs || null, medida_mais_severa: severa, justificativa_severa: justSevera || null, treinamento_reciclagem: treinamento, atualizado_em: agora });
+          observacao: obs || null, medida_mais_severa: severa, justificativa_severa: justSevera || null, treinamento_reciclagem: treinamento, atualizado_em: agora,
+          justificativa_emissao: justEmissao ? String(justEmissao).trim() : null, decidido_por: me && me.email, decidido_em: agora });
+        if (novo && ['A', 'B', 'C', 'D'].includes(l)) {
+          Object.assign(n, { data_aplicacao: null, status: 'Aguardando emissão', motivo_documento: motivoDoc || null, cidade_emissao: cidade || 'Rio de Janeiro' });
+          medReg(n, 'decisao', `${ocorrencia}ª ocorrência: decidido aplicar ${medida} (absenteísmo acumulado: ${absTxt}). Justificativa: ${String(justEmissao).trim()}. Aguardando a emissão do aviso pelo Adm UT.`);
+          salvar(); return n.status;
+        }
         if (l === 'E') { Object.assign(n, { data_aplicacao: null, status: 'Encaminhada ao Jurídico', juridico_status: 'Chamado pendente' }); medReg(n, 'juridico', `${ocorrencia}ª ocorrência: justa causa proposta. Abrir chamado no Jurídico.`); salvar(); return n.status; }
         if (!data) throw new Error('Informe a data em que a medida foi aplicada.');
         if (data > new Date().toISOString().slice(0, 10)) throw new Error('A data de aplicação não pode ser futura.');
@@ -679,6 +696,28 @@
         medReg(n, 'aplicada', `${ocorrencia ? ocorrencia + 'ª ocorrência: ' : ''}${medida} em ${U.dataBR(data)} (absenteísmo acumulado: ${absTxt}). Aguardando o documento assinado.`); salvar(); return n.status;
       },
       async finalizarImportacao() { return { faltas_regularizadas: 0, notificacoes_retiradas: 0, notificacoes_ajustadas: 0 }; },
+      async medidaDadosDocumento(id) {
+        const s = carregar(); const n = s.med.n.find((x) => x.id === +id); if (!n) throw new Error('Notificação não encontrada.');
+        const c = String(n.id_contratado); return { nome: n.nome, re: c.slice(-6), funcao: null, coligada: +c[0], coligada_nome: c[0] === '2' ? 'LSI ADMINISTRAÇÃO E SERVIÇOS S/A' : 'MANSERV FACILITIES LTDA', ut: n.folha || '' };
+      },
+      async emitirMedida(id, caminho, dataEmissao, cidade, inicio, retorno) {
+        const n = medTratar(id);
+        if (n.status !== 'Aguardando emissão') throw new Error('Esta notificação não está aguardando emissão.');
+        if (['C', 'D'].includes(n.medida_letra)) {
+          if (!inicio || !retorno) throw new Error('Informe a data de início e a data de retorno da suspensão.');
+          const min = new Date(new Date(inicio + 'T12:00').getTime() + n.dias_suspensao * 864e5).toISOString().slice(0, 10);
+          if (retorno < min) throw new Error(`O retorno deve ser pelo menos ${n.dias_suspensao} dia(s) depois do início.`);
+        }
+        Object.assign(n, { documento_emitido: caminho, emitido_em: new Date().toISOString(), emitido_por: eu().email, data_aplicacao: dataEmissao, cidade_emissao: cidade || n.cidade_emissao,
+          suspensao_inicio: ['C', 'D'].includes(n.medida_letra) ? inicio : null, suspensao_retorno: ['C', 'D'].includes(n.medida_letra) ? retorno : null });
+        medReg(n, 'emissao', `Aviso de ${String(n.medida_aplicada).toLowerCase()} gerado em PDF (${U.dataBR(dataEmissao)}).`); salvar(); return n.status;
+      },
+      async confirmarEnvioSupervisao(id) {
+        const n = medTratar(id);
+        if (n.status !== 'Aguardando emissão' || !n.documento_emitido) throw new Error('Gere o aviso em PDF antes de confirmar o envio.');
+        Object.assign(n, { status: 'Aguardando documento', enviado_supervisao_em: new Date().toISOString(), enviado_supervisao_por: eu().email });
+        medReg(n, 'envio', 'Aviso enviado à supervisão para assinatura do colaborador. Aguardando o documento assinado.'); salvar(); return n.status;
+      },
       async relacaoIniciar() { return 1; },
       async relacaoLote(c, l) { return l.length; },
       async relacaoFinalizar() { return { linhas: 0, novos: 0, transferidos: 0, desligados: 0, nomes_corrigidos: 0, finalizado_em: new Date().toISOString() }; },
@@ -694,7 +733,9 @@
         const minimo = MC.medidaDa(cd, x.ocorrencia).letra;
         if (x.letra < minimo) throw new Error(`A ${x.ocorrencia}ª ocorrência desta fundamentação exige no mínimo a medida ${minimo} da matriz.`);
         const severa = x.letra > minimo; if (severa && String(x.justificativa_severa || '').trim().length < 10) throw new Error('Medida mais severa que a matriz: justifique (Obs. 1 da matriz).');
-        if (x.letra !== 'E' && !x.data_aplicacao) throw new Error('Informe a data em que a medida foi aplicada.');
+        const novo = 'justificativa_emissao' in x;
+        if (novo && String(x.justificativa_emissao || '').trim().length < 20) throw new Error('Justifique a decisão de aplicar a medida (pelo menos 20 caracteres). A justificativa fica nos detalhes e na biblioteca.');
+        if (!novo && x.letra !== 'E' && !x.data_aplicacao) throw new Error('Informe a data em que a medida foi aplicada.');
         const agora = new Date().toISOString();
         const resp = [...new Set(s.usuario_uts.filter((v2) => v2.id_folha === x.id_folha && v2.ativo).map((v2) => v2.email))].filter((e) => { const u = s.usuarios.find((y) => y.email === e); return u && u.ativo && u.perfil === 'usuario' && !u.geop && !u.acesso_geral; });
         const n = { id: ++M.seq.n, tipo: 'outros', id_contratado: x.id_contratado, nome: x.nome, id_folha: x.id_folha, folha: x.folha, competencia: x.competencia, lote: 1,
@@ -703,9 +744,11 @@
           aplicada: true, ocorrencia: x.ocorrencia, medida_letra: x.letra, medida_aplicada: x.medida, dias_suspensao: x.letra === 'C' ? 1 : x.letra === 'D' ? 3 : null,
           medida_mais_severa: severa, justificativa_severa: x.justificativa_severa, treinamento_reciclagem: x.treinamento, avisado_em: agora };
         if (x.letra === 'E') Object.assign(n, { status: 'Encaminhada ao Jurídico', juridico_status: 'Chamado pendente', data_aplicacao: null });
+        else if (novo) Object.assign(n, { status: 'Aguardando emissão', data_aplicacao: null, motivo_documento: x.motivo_documento || null, cidade_emissao: x.cidade || 'Rio de Janeiro' });
         else Object.assign(n, { status: 'Aguardando documento', data_aplicacao: x.data_aplicacao });
+        if (novo) Object.assign(n, { justificativa_emissao: String(x.justificativa_emissao).trim(), decidido_por: eu().email, decidido_em: agora });
         M.n.push(n);
-        medReg(n, 'criacao', `Medida por outro motivo registrada: ${x.fundamentacao} · ${x.conduta}. ${x.ocorrencia}ª ocorrência: ${x.medida}${x.letra === 'E' ? ' proposta (abrir chamado no Jurídico)' : ' em ' + U.dataBR(x.data_aplicacao)}. Fato em ${U.dataBR(x.data_fato)}.`);
+        medReg(n, 'criacao', `Medida por outro motivo registrada: ${x.fundamentacao} · ${x.conduta}. ${x.ocorrencia}ª ocorrência: ${x.medida}${x.letra === 'E' ? ' proposta (abrir chamado no Jurídico)' : novo ? ' decidida (aguardando a emissão do aviso)' : ' em ' + U.dataBR(x.data_aplicacao)}. Fato em ${U.dataBR(x.data_fato)}.`);
         salvar(); return { id: n.id, status: n.status };
       },
       async registrarChamadoJuridico(id, numero) {
