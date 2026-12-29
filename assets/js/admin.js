@@ -38,8 +38,10 @@
           </ol>
         </div>
       </section>
-      <section class="card" id="cobertura"></section>`;
+      <section class="card" id="cobertura"></section>
+      <section class="card" id="relacaoColab"></section>`;
     cobertura();
+    relacaoColab();
     const drop = $('drop'), inp = $('arq');
     ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('sobre'); }));
     ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('sobre'); }));
@@ -66,6 +68,74 @@
     }).join('');
     el.innerHTML = `<div class="card-topo"><div><h3>Situação das competências</h3><div class="ajuda">O índice de absenteísmo só é calculado quando a competência tem ausências <b>e</b> horas trabalhadas importadas.</div></div></div>
       <div class="tabela-wrap" style="max-height:none"><table class="t cobertura"><thead><tr><th>Competência</th><th class="num">Ausências</th><th class="num">Horas trabalhadas</th><th class="num">Índice</th><th>Situação</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+  }
+
+  // ------------------------------------------------ relação de colaboradores (Fluig)
+  // Aceita o arquivo único da relação (.xlsx com todas as colunas) ou o .csv enxuto do sistema.
+  // Só RE, nome, UT, situação, admissão e demissão saem do navegador; CPF, salário e endereço nunca.
+  async function relacaoColab() {
+    const el = $('relacaoColab'); if (!el) return;
+    let st = null; try { st = await DB.relacaoStatus(); } catch (e) { console.warn(e); }
+    const u = st && st.ultima;
+    const nomeUT = (id) => { const x = (App.uts || []).find((u) => String(u.id_folha) === String(id)); return x ? x.nome || id : id; };
+    const fmt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '–';
+    const tr = (st && st.transferencias || []).slice(0, 10).map((t) => `<tr><td>${U.esc(t.nome)}</td><td>${U.esc(nomeUT(t.de_id_folha))}</td><td>${U.esc(nomeUT(t.para_id_folha))}</td><td>${fmt(t.detectado_em)}</td></tr>`).join('');
+    el.innerHTML = `<div class="card-topo"><div><h3>Relação de Colaboradores (Fluig)</h3>
+        <div class="ajuda">Completa os nomes cortados do ponto e registra transferências de UT. Atualizada toda segunda pela automação; também pode ser enviada aqui.</div></div>
+        <div class="ferr"><label class="btn btn-escuro btn-peq" for="arqRel" style="cursor:pointer">Enviar relação</label><input type="file" id="arqRel" accept=".xlsx,.csv" class="sr-only"></div></div>
+      <div id="relMsg" style="font-weight:300;color:#5b5b5b">${u ? `Última carga: <b>${fmt(u.finalizado_em)}</b> · ${U.n0(u.linhas)} colaboradores · ${U.n0(u.novos)} novos · ${U.n0(u.transferidos)} transferências · ${U.n0(u.desligados)} fora da relação · ${U.n0(u.nomes_corrigidos)} nomes completados` : 'Nenhuma carga feita ainda.'}</div>
+      ${tr ? `<div class="tabela-wrap" style="margin-top:10px"><table class="t"><thead><tr><th>Transferências recentes</th><th>De</th><th>Para</th><th>Detectada em</th></tr></thead><tbody>${tr}</tbody></table></div>` : ''}`;
+    const inp = $('arqRel');
+    inp.addEventListener('change', async () => { const f = inp.files[0]; inp.value = ''; if (f) await enviarRelacao(f); });
+  }
+
+  async function lerRelacao(f) {
+    const norm = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+    let linhas = [];
+    if (/\.csv$/i.test(f.name)) {
+      const txt = (await f.text()).replace(/^\ufeff/, '');
+      const [cab, ...resto] = txt.split(/\r?\n/).filter(Boolean);
+      const h = cab.split(';').map((x) => x.trim().toLowerCase());
+      linhas = resto.map((l) => { const v = l.split(';'); return Object.fromEntries(h.map((k, i) => [k, (v[i] || '').trim()])); });
+      if (!h.includes('id_contratado') || !h.includes('nome')) throw new Error('O .csv não é o arquivo do sistema (faltam as colunas id_contratado e nome).');
+      return linhas.map((x) => ({ id_contratado: x.id_contratado, coligada: x.coligada, re: x.re, nome: x.nome, cod_secao: x.cod_secao, situacao: x.situacao, admissao: x.admissao, demissao: x.demissao }));
+    }
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const m = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    const iCab = m.findIndex((r) => r.map(norm).includes('RE') && r.map(norm).includes('COD SECAO'));
+    if (iCab < 0) throw new Error('Não encontrei as colunas RE e COD SECAO. Envie o arquivo da Relação de Colaboradores.');
+    const cab = m[iCab].map(norm), col = (n) => cab.indexOf(n);
+    const c = { col: col('CODIGO COLIGADA'), re: col('RE'), nome: col('FUNCIONARIO'), sec: col('COD SECAO'), sit: col('SITUACAO'), adm: col('ADMISSAO'), dem: col('DEMISSAO') };
+    if (c.col < 0 || c.nome < 0) throw new Error('Faltam as colunas CODIGO COLIGADA ou FUNCIONÁRIO.');
+    return m.slice(iCab + 1).filter((r) => String(r[c.re]).trim() && String(r[c.nome]).trim()).map((r) => {
+      const re = String(r[c.re]).replace(/\D/g, '').padStart(6, '0'), cl = String(r[c.col]).replace(/\D/g, '');
+      return { id_contratado: cl + re, coligada: cl, re, nome: String(r[c.nome]).trim(), cod_secao: String(r[c.sec] || '').trim(),
+        situacao: c.sit >= 0 ? String(r[c.sit]).trim() : '', admissao: c.adm >= 0 ? String(r[c.adm]).slice(0, 10) : '', demissao: c.dem >= 0 ? String(r[c.dem]).slice(0, 10) : '' };
+    });
+  }
+
+  async function enviarRelacao(f) {
+    const msg = $('relMsg');
+    try {
+      msg.innerHTML = `Lendo <b>${U.esc(f.name)}</b>…`;
+      const linhas = await lerRelacao(f);
+      if (linhas.length < 50) throw new Error(`O arquivo tem só ${linhas.length} colaboradores. Confira se é a relação completa.`);
+      const carga = await DB.relacaoIniciar();
+      for (let i = 0; i < linhas.length; i += 500) {
+        msg.innerHTML = `Gravando… ${U.n0(Math.min(i + 500, linhas.length))} de ${U.n0(linhas.length)}`;
+        await DB.relacaoLote(carga, linhas.slice(i, i + 500));
+      }
+      msg.innerHTML = 'Completando nomes e conferindo transferências…';
+      const r = await DB.relacaoFinalizar(carga);
+      U.toast(`Relação atualizada: ${U.n0(r.linhas)} colaboradores, ${U.n0(r.nomes_corrigidos)} nomes completados, ${U.n0(r.transferidos)} transferências.`);
+      document.body.dataset.relacaoOk = String(r.linhas);
+      await relacaoColab();
+    } catch (e) {
+      console.error(e);
+      msg.innerHTML = `<span class="msg msg-erro" style="display:inline-block">Não foi possível atualizar: ${U.esc(e.message || e)}</span>`;
+      document.body.dataset.relacaoErro = String(e.message || e);
+    }
   }
 
   async function processar(arquivos) {

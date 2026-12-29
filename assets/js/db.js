@@ -157,6 +157,10 @@
       async enviarConvites(emails) { return ok(await sb.rpc('enviar_convites', { p_emails: emails })); },
       async registrarMedidaOutros(x) { return ok(await sb.rpc('registrar_medida_outros', { p: x })); },
       async finalizarImportacao(id, uts) { return ok(await sb.rpc('finalizar_importacao', { p_importacao: id, p_uts: uts })); },
+      async relacaoIniciar() { return ok(await sb.rpc('relacao_colaboradores_iniciar')); },
+      async relacaoLote(carga, linhas) { return ok(await sb.rpc('relacao_colaboradores_lote', { p_carga: carga, p: linhas })); },
+      async relacaoFinalizar(carga) { return ok(await sb.rpc('relacao_colaboradores_finalizar', { p_carga: carga })); },
+      async relacaoStatus() { return ok(await sb.rpc('relacao_colaboradores_status')); },
       async cobrancaDesde() { const { data, error } = await sb.rpc('cobranca_desde'); if (error) return null; return data ? String(data).slice(0, 10) : null; },
       async definirCobrancaDesde(d) { return ok(await sb.rpc('definir_cobranca_desde', { p_data: d })); },
       async lerDocumentoIA(caminho, ctx) { const { data, error } = await sb.functions.invoke('ler-documento', { body: { caminho, ...ctx } }); if (error) throw error; return data; },
@@ -675,6 +679,10 @@
         medReg(n, 'aplicada', `${ocorrencia ? ocorrencia + 'ª ocorrência: ' : ''}${medida} em ${U.dataBR(data)} (absenteísmo acumulado: ${absTxt}). Aguardando o documento assinado.`); salvar(); return n.status;
       },
       async finalizarImportacao() { return { faltas_regularizadas: 0, notificacoes_retiradas: 0, notificacoes_ajustadas: 0 }; },
+      async relacaoIniciar() { return 1; },
+      async relacaoLote(c, l) { return l.length; },
+      async relacaoFinalizar() { return { linhas: 0, novos: 0, transferidos: 0, desligados: 0, nomes_corrigidos: 0, finalizado_em: new Date().toISOString() }; },
+      async relacaoStatus() { return { ultima: null, ativos: 0, transferencias: [] }; },
       async registrarMedidaOutros(x) {
         const s = carregar(); const M = s.med; const v = visiveis();
         if (!(ehAdmin() || ((!v || v.has(x.id_folha)) && !ehGeop()))) throw new Error('Somente o coordenador ou o Adm UT da UT (ou um administrador) registra a medida.');
